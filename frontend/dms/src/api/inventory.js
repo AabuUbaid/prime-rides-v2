@@ -5,7 +5,13 @@ export function getCars(params = {}) {
 
   Object.entries(params).forEach(([key, value]) => {
     if (value !== "" && value !== null && value !== undefined) {
-      query.append(key, value);
+      if (Array.isArray(value)) {
+        if (value.length > 0) {
+          query.append(key, value.join(","));
+        }
+      } else {
+        query.append(key, value);
+      }
     }
   });
 

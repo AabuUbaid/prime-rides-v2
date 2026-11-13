@@ -125,6 +125,27 @@ def sync_progression_for_quote(*, quote_id):
         .first()
     )
 
+    # -------------------------------------------------
+    # CANCELLED / DRAFT QUOTE
+    # -------------------------------------------------
+
+    if quote.status in {
+        Quote.Status.CANCELLED,
+        getattr(Quote.Status, "DRAFT", "draft"),
+    }:
+        if (
+            progression is not None
+            and progression.status != Progression.Status.COMPLETED
+        ):
+            progression.status = Progression.Status.INACTIVE
+            progression.save(
+                update_fields=[
+                    "status",
+                    "updated_at",
+                ]
+            )
+        return progression
+
    # -------------------------------------------------
 # FINANCE
 # -------------------------------------------------
@@ -283,9 +304,13 @@ def list_progressions(*, user, search=None):
             "bank_loan__agent__staff_profile",
             "cash_deal",
             "cash_deal__agent__staff_profile",
-            
         )
-        .all()
+        .exclude(
+            quote__status=Quote.Status.CANCELLED,
+        )
+        .exclude(
+            status=Progression.Status.INACTIVE,
+        )
     )
     
     if search:

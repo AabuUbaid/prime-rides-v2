@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 
-import { createQuote } from "../../api/quotes";
+import { createQuote, getQuote } from "../../api/quotes";
 import { getCar, getCars } from "../../api/inventory";
 import {
   calculateEmi,
@@ -116,6 +116,8 @@ function getConditionValue(preset) {
 
 export default function NewQuote() {
   const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const reuseQuoteId = searchParams.get("reuse");
   const { user } = useAuth();
 
   const isMaster =
@@ -280,6 +282,123 @@ export default function NewQuote() {
       cancelled = true;
     };
   }, []);
+
+  useEffect(() => {
+    if (!reuseQuoteId || loadingOptions) {
+      return;
+    }
+
+    let cancelled = false;
+
+    async function loadReuseQuote() {
+      try {
+        const response = await getQuote(reuseQuoteId);
+        const quoteData = unwrapData(response);
+
+        if (cancelled || !quoteData) {
+          return;
+        }
+
+        const nextSource = quoteData.source || SOURCE_STOCK;
+        setSource(nextSource);
+
+        setCustomerName(quoteData.customer_name || "");
+        setCustomerMobile(quoteData.customer_mobile || "");
+        setVatEnabled(Boolean(quoteData.vat_enabled));
+        setExtraDownPayment(
+          quoteData.extra_down_payment !== null &&
+            quoteData.extra_down_payment !== undefined
+            ? String(quoteData.extra_down_payment)
+            : "",
+        );
+        setDepositDate(
+          quoteData.deposit_date
+            ? String(quoteData.deposit_date).slice(0, 10)
+            : "",
+        );
+
+        if (nextSource === SOURCE_STOCK && quoteData.car_id) {
+          await handleStockVehicleSelect(String(quoteData.car_id));
+
+          if (quoteData.price !== null && quoteData.price !== undefined) {
+            const totalSavedPrice = Number(quoteData.price) || 0;
+            const savedVat = quoteData.vat_enabled
+              ? Number(quoteData.vat_amount || 0)
+              : 0;
+            const savedExpenseSum = (quoteData.expenses || []).reduce(
+              (sum, exp) =>
+                exp.applies !== false
+                  ? sum + Number(exp.actual_amount || 0)
+                  : sum,
+              0,
+            );
+            const recoveredBasePrice =
+              totalSavedPrice - savedVat - savedExpenseSum;
+
+            if (recoveredBasePrice > 0) {
+              setPrice(recoveredBasePrice.toFixed(2));
+            }
+          }
+
+          if (Array.isArray(quoteData.expenses)) {
+            const matchedPresets = [];
+            quoteData.expenses.forEach((exp) => {
+              if (exp.applies === false) return;
+
+              if (exp.expense_type === "insurance") {
+                matchedPresets.push({
+                  id: "special-insurance",
+                  expense_type: "insurance",
+                  name: exp.name || "Insurance",
+                  description: exp.description || "",
+                  estimated_min: exp.estimated_min,
+                  estimated_max: exp.estimated_max,
+                  applies: true,
+                });
+              } else if (exp.expense_type === "service_package") {
+                const matchedPkg = (servicePackages || []).find(
+                  (pkg) =>
+                    pkg.name === exp.name ||
+                    Number(pkg.amount) === Number(exp.actual_amount),
+                );
+                if (matchedPkg) {
+                  setSelectedServicePackageId(String(matchedPkg.id));
+                }
+              } else {
+                const preset = expensePresets.find(
+                  (p) => getExpenseType(p) === exp.expense_type,
+                );
+                if (preset) {
+                  matchedPresets.push(preset);
+                }
+              }
+            });
+            setSelectedExpenses(matchedPresets);
+          }
+        } else if (nextSource === SOURCE_SAVED_EMI && quoteData.emi_sheet_id) {
+          await handleSavedEmiChange({
+            target: { value: String(quoteData.emi_sheet_id) },
+          });
+        }
+
+        toast.info(
+          `Loaded details from ${quoteData.quote_number || "Quote"} for reuse.`,
+        );
+      } catch (err) {
+        if (!cancelled) {
+          toast.error(
+            getApiErrorMessage(err, "Unable to load quote details for reuse."),
+          );
+        }
+      }
+    }
+
+    loadReuseQuote();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [reuseQuoteId, loadingOptions]);
 
   useEffect(() => {
     let cancelled = false;
@@ -986,8 +1105,7 @@ export default function NewQuote() {
    * Create Quote
    * -------------------------------------------------------
    */
-  const handleSubmit = async (event) => {
-    event.preventDefault();
+  const submitQuote = async (targetStatus = "quote") => {
     if (!user?.id) {
       toast.error("Your user account could not be identified.");
       return;
@@ -1097,6 +1215,8 @@ export default function NewQuote() {
          */
       }
 
+      payload.status = targetStatus;
+
       const response = await createQuote(payload);
 
       if (response?.success === false) {
@@ -1105,7 +1225,11 @@ export default function NewQuote() {
 
       const createdQuote = response?.data || response;
 
-      toast.success("Quote created successfully.");
+      toast.success(
+        targetStatus === "draft"
+          ? "Quote saved as draft."
+          : "Quote created successfully.",
+      );
 
       if (createdQuote?.id) {
         navigate(`/deals/${createdQuote.id}`);
@@ -1120,6 +1244,11 @@ export default function NewQuote() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmit = async (event) => {
+    event.preventDefault();
+    await submitQuote("quote");
   };
 
   if (loadingOptions) {
@@ -2557,6 +2686,21 @@ export default function NewQuote() {
           >
             Cancel
           </Link>
+
+          <button
+            type="button"
+            onClick={() => submitQuote("draft")}
+            disabled={
+              submitting ||
+              loadingEmiDetail ||
+              (source === SOURCE_SAVED_EMI && !selectedEmi) ||
+              (source === SOURCE_STOCK &&
+                (calculatingStock || !stockCalculation))
+            }
+            className="rounded-xl border border-amber-400 bg-amber-50 px-5 py-2.5 text-sm font-bold text-amber-900 shadow-sm transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            {submitting ? "Saving..." : "Save as Draft"}
+          </button>
 
           <button
             type="submit"

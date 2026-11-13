@@ -2,6 +2,12 @@ const ALL_ROLES = ["MASTER", "ADMIN", "SALES_STAFF"];
 
 export const INVENTORY_STOCK_OUTPUT_FIELDS = [
   {
+    key: "sl_no",
+    label: "S.No",
+    roles: ALL_ROLES,
+    defaultSelected: true,
+  },
+  {
     key: "stock_id",
     label: "Stock ID",
     roles: ALL_ROLES,

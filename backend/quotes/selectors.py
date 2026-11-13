@@ -70,6 +70,7 @@ def list_quotes(
         if status == "open":
             queryset = queryset.filter(
                 status__in=[
+                    Quote.Status.DRAFT,
                     Quote.Status.QUOTE,
                     Quote.Status.BOOKED,
                 ]

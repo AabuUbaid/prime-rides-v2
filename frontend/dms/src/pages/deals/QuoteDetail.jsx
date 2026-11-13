@@ -20,6 +20,7 @@ import { printDocument } from "../../utils/print";
 import QuotePrintTemplate from "../../components/printing/templates/QuotePrintTemplate";
 
 const STATUS_LABELS = {
+  draft: "Draft",
   quote: "Quote",
   booked: "Booked",
   sold: "Sold",
@@ -27,6 +28,16 @@ const STATUS_LABELS = {
 };
 
 const STATUS_ACTIONS = {
+  draft: [
+    {
+      value: "quote",
+      label: "Finalize Quote",
+    },
+    {
+      value: "cancelled",
+      label: "Cancel Draft",
+    },
+  ],
   quote: [
     {
       value: "booked",
@@ -92,6 +103,9 @@ function formatDateInput(value) {
 
 function getStatusClass(status) {
   switch (status) {
+    case "draft":
+      return "border border-purple-200 bg-purple-50 text-purple-700";
+
     case "quote":
       return "border border-blue-200 bg-blue-50 text-blue-700";
 
@@ -357,9 +371,9 @@ export default function QuoteDetail() {
       current.map((expense) =>
         String(expense.id) === String(expenseId)
           ? {
-              ...expense,
-              [field]: value,
-            }
+            ...expense,
+            [field]: value,
+          }
           : expense,
       ),
     );
@@ -696,11 +710,9 @@ export default function QuoteDetail() {
           printDocument({
             customerName: printData?.customer?.name,
             documentNumber: printData?.quote_number,
-            documentTitle: `${
-              company?.legal_entity_name || "Company"
-            } - Quotation - ${
-              printData?.quote_number || id
-            } - ${printData?.customer?.name || "Customer"}`,
+            documentTitle: `${company?.legal_entity_name || "Company"
+              } - Quotation - ${printData?.quote_number || id
+              } - ${printData?.customer?.name || "Customer"}`,
           });
         });
       });
@@ -879,6 +891,15 @@ export default function QuoteDetail() {
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
+              onClick={() => navigate(`/deals/new?reuse=${quote.id}`)}
+              disabled={saving || printing}
+              className="no-print inline-flex items-center gap-2 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              Reuse Quote
+            </button>
+
+            <button
+              type="button"
               onClick={handlePrintQuote}
               disabled={saving || printing}
               className="no-print inline-flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
@@ -991,11 +1012,10 @@ export default function QuoteDetail() {
                 type="button"
                 onClick={() => handleStatusChange(action.value)}
                 disabled={saving}
-                className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${
-                  action.value === "cancelled"
-                    ? "bg-rose-500 hover:bg-rose-600"
-                    : "bg-gray-900 hover:bg-gray-800"
-                }`}
+                className={`rounded-lg px-4 py-2 text-sm font-medium text-white disabled:cursor-not-allowed disabled:opacity-50 ${action.value === "cancelled"
+                  ? "bg-rose-500 hover:bg-rose-600"
+                  : "bg-gray-900 hover:bg-gray-800"
+                  }`}
               >
                 {saving ? "Updating..." : action.label}
               </button>

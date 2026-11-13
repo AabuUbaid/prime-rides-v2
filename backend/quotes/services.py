@@ -308,6 +308,11 @@ def validate_stock_vehicle_for_quote(
 # =========================================================
 
 ALLOWED_STATUS_TRANSITIONS = {
+    Quote.Status.DRAFT: {
+        Quote.Status.QUOTE,
+        Quote.Status.CANCELLED,
+    },
+
     Quote.Status.QUOTE: {
         Quote.Status.BOOKED,
         Quote.Status.SOLD,
@@ -445,6 +450,7 @@ def create_quote(
     salesperson=None,
     expenses=None,
     special_price_request_id=None,
+    status=Quote.Status.QUOTE,
     created_by=None,
 ):
     """
@@ -581,7 +587,7 @@ def create_quote(
     extra_down_payment=extra_down_payment,
     deposit_date=deposit_date,
 
-    status=Quote.Status.QUOTE,
+    status=status or Quote.Status.QUOTE,
 )
 
     # -----------------------------------------------------
@@ -607,36 +613,37 @@ def create_quote(
     quote.save()
 
     # -----------------------------------------------------
-# Reserve vehicle when a Cash Quote is created
-# -----------------------------------------------------
+    # Reserve vehicle and bind Special Price only for
+    # active Quotes (not Drafts)
+    # -----------------------------------------------------
 
-        # Reserve vehicle when a Cash or Finance Quote is created.
-    if source == Quote.Source.STOCK and payment_method == Quote.PaymentMethod.CASH:
-        if car is not None and car.status == Car.Status.AVAILABLE:
-            InventoryService.update_car_status(
-                car=car,
-                new_status=Car.Status.RESERVED,
+    if quote.status != Quote.Status.DRAFT:
+        if source == Quote.Source.STOCK and payment_method == Quote.PaymentMethod.CASH:
+            if car is not None and car.status == Car.Status.AVAILABLE:
+                InventoryService.update_car_status(
+                    car=car,
+                    new_status=Car.Status.RESERVED,
+                )
+
+        elif (
+            source == Quote.Source.SAVED_EMI
+            and payment_method == Quote.PaymentMethod.FINANCE
+        ):
+            emi_car = emi_sheet.car if emi_sheet is not None else None
+
+            if emi_car is not None and emi_car.status == Car.Status.AVAILABLE:
+                InventoryService.update_car_status(
+                    car=emi_car,
+                    new_status=Car.Status.RESERVED,
+                )
+
+        if special_price_request is not None:
+            SpecialPriceService.bind_to_transaction(
+                special_request=special_price_request,
+                transaction_type="quote",
+                transaction=quote,
+                actor=created_by,
             )
-
-    elif (
-        source == Quote.Source.SAVED_EMI
-        and payment_method == Quote.PaymentMethod.FINANCE
-    ):
-        emi_car = emi_sheet.car if emi_sheet is not None else None
-
-        if emi_car is not None and emi_car.status == Car.Status.AVAILABLE:
-            InventoryService.update_car_status(
-                car=emi_car,
-                new_status=Car.Status.RESERVED,
-            )
-
-    if special_price_request is not None:
-        SpecialPriceService.bind_to_transaction(
-            special_request=special_price_request,
-            transaction_type="quote",
-            transaction=quote,
-            actor=created_by,
-        )
 
     # -----------------------------------------------------
     # Create internal expenses
@@ -711,9 +718,21 @@ def update_quote(
             )
 
         # -------------------------------------------------
+        # Draft → Quote (Finalize Draft)
+        # -------------------------------------------------
+        if status == Quote.Status.QUOTE:
+            validate_stock_vehicle_for_quote(car)
+
+            if car.status == Car.Status.AVAILABLE:
+                InventoryService.update_car_status(
+                    car=car,
+                    new_status=Car.Status.RESERVED,
+                )
+
+        # -------------------------------------------------
         # Quote → Booked
         # -------------------------------------------------
-        if status == Quote.Status.BOOKED:
+        elif status == Quote.Status.BOOKED:
 
             if quote.payment_method == Quote.PaymentMethod.FINANCE:
                 # Finance booking keeps the vehicle RESERVED.
@@ -767,17 +786,18 @@ def update_quote(
         # -------------------------------------------------
         elif status == Quote.Status.CANCELLED:
 
-            if car.status == Car.Status.BOOKED:
-                InventoryService.update_car_status(
-                    car=car,
-                    new_status=Car.Status.RESERVED,
-                )
+            if previous_status != Quote.Status.DRAFT:
+                if car.status == Car.Status.BOOKED:
+                    InventoryService.update_car_status(
+                        car=car,
+                        new_status=Car.Status.RESERVED,
+                    )
 
-            if car.status == Car.Status.RESERVED:
-                InventoryService.update_car_status(
-                    car=car,
-                    new_status=Car.Status.AVAILABLE,
-                )
+                if car.status == Car.Status.RESERVED:
+                    InventoryService.update_car_status(
+                        car=car,
+                        new_status=Car.Status.AVAILABLE,
+                    )
 
     # -----------------------------------------------------
     # Salesperson
@@ -804,6 +824,13 @@ def update_quote(
         quote.status = status
 
     quote.save()
+
+    if status == Quote.Status.CANCELLED:
+        from progression.services import sync_progression_for_quote
+
+        sync_progression_for_quote(
+            quote_id=quote.id,
+        )
 
     # -----------------------------------------------------
     # Expense actual-value updates

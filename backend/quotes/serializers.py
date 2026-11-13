@@ -170,6 +170,15 @@ class QuoteCreateSerializer(serializers.ModelSerializer):
         write_only=True,
     )
 
+    status = serializers.ChoiceField(
+        choices=[
+            Quote.Status.DRAFT,
+            Quote.Status.QUOTE,
+        ],
+        required=False,
+        default=Quote.Status.QUOTE,
+    )
+
     class Meta:
         model = Quote
         fields = (
@@ -189,6 +198,7 @@ class QuoteCreateSerializer(serializers.ModelSerializer):
             "deposit_date",
             "expenses",
             "special_price_request_id",
+            "status",
         )
 
     def validate(self, attrs):

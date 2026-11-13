@@ -64,8 +64,11 @@ function formatDate(value) {
   });
 }
 
-function formatFieldValue(car, fieldKey) {
+function formatFieldValue(car, fieldKey, index = 0) {
   switch (fieldKey) {
+    case "sl_no":
+      return String(index + 1);
+
     case "stock_id":
       return car.stock_id || "-";
 
@@ -115,6 +118,9 @@ function formatFieldValue(car, fieldKey) {
       return car.notes || "-";
 
     case "source":
+      if (car.source === "own_purchase" || car.source === "Own Purchase") {
+        return "Prime rides";
+      }
       return car.source || "-";
 
     case "expenses_total":
@@ -143,6 +149,9 @@ function formatFieldValue(car, fieldKey) {
 
 function getColumnClass(fieldKey) {
   switch (fieldKey) {
+    case "sl_no":
+      return "stock-col-slno";
+
     case "stock_id":
       return "stock-col-stock-id";
 
@@ -187,11 +196,9 @@ export default function InventoryStockPrintTemplate({
   company = {},
   printAssets = {},
 }) {
-
   const selectedFieldDefinitions = INVENTORY_STOCK_OUTPUT_FIELDS.filter(
     (field) => selectedFields.includes(field.key),
   );
-
 
   const generatedDate = new Date().toLocaleDateString("en-US");
 
@@ -211,7 +218,6 @@ export default function InventoryStockPrintTemplate({
 
   return (
     <PrintDocument
-      // documentType="STOCK LIST"
       documentNumber="Stock List"
       date={generatedDate}
       company={company}
@@ -239,15 +245,6 @@ export default function InventoryStockPrintTemplate({
               background: #000000;
               color: #ffffff;
               border: 1px solid #000000;
-            }
-
-            .inventory-stock-pdf-brand {
-              padding: 4px 5px;
-              font-size: 7px;
-              font-weight: 700;
-              line-height: 1;
-              text-transform: uppercase;
-              letter-spacing: 0.2px;
             }
 
             .inventory-stock-pdf-company {
@@ -285,6 +282,30 @@ export default function InventoryStockPrintTemplate({
               font-weight: 800;
             }
 
+            .inventory-stock-pdf-table td.stock-col-slno,
+            .stock-col-slno {
+              width: 32px !important;
+              max-width: 32px !important;
+            }
+
+            .inventory-stock-pdf-table td.stock-col-year,
+            .stock-col-year {
+              width: 42px !important;
+              max-width: 42px !important;
+            }
+
+            .inventory-stock-pdf-table td.stock-col-colour,
+            .stock-col-colour {
+              width: 55px !important;
+              max-width: 55px !important;
+            }
+
+            .inventory-stock-pdf-table td.stock-col-stock-id,
+            .stock-col-stock-id {
+              width: 75px !important;
+              max-width: 75px !important;
+            }
+
             .inventory-stock-pdf-table tbody tr:nth-child(even) td {
               background: #d9d9d9;
             }
@@ -309,196 +330,92 @@ export default function InventoryStockPrintTemplate({
               font-weight: 700;
             }
 
-            .inventory-stock-pdf-table .blank-row td {
-              height: 16px;
-              background: #d9d9d9;
+            .inventory-stock-logo {
+              display: block;
+              width: 72px;
+              height: 22px;
+              object-fit: contain;
+              object-position: left center;
             }
-
-            .inventory-stock-pdf-table .blank-row:nth-child(even) td {
-              background: #ffffff;
-            }
-
-            .inventory-stock-pdf-logo {
-  display: block;
-  width: 72px;
-  height: 22px;
-  object-fit: contain;
-  object-position: left center;
-}
 
             @page {
-  size: A4 landscape;
-  margin: 8mm 8mm 18mm 8mm;
-}
+              size: A4 landscape;
+              margin: 8mm 8mm 18mm 8mm;
+            }
+
+            .inventory-stock-print-wrapper .print-footer {
+              position: fixed;
+              left: 0;
+              right: 0;
+              bottom: 0;
+              z-index: 9999;
+              padding: 4px 0;
+              border-top: 1px solid #777777;
+              background: #ffffff;
+              color: #333333;
+              font-size: 7px;
+              line-height: 1.15;
+              text-align: center;
+            }
+
+            .inventory-stock-pages {
+              width: 100%;
+            }
+
+            .inventory-stock-print-page {
+              width: 100%;
+              margin: 0;
+              padding: 0;
+            }
+
+            .inventory-stock-print-page-break {
+              break-after: page;
+              page-break-after: always;
+            }
+
+            .inventory-stock-pdf-table {
+              width: 100%;
+              border-collapse: collapse;
+              table-layout: fixed;
+            }
+
+            .inventory-stock-title-row th {
+              height: 20px;
+              padding: 3px 5px;
+              background: #E8EDF2 !important;
+              color: #000000 !important;
+              border-color: #666666;
+            }
+
+            .inventory-stock-title-content {
+              display: flex;
+              align-items: center;
+              justify-content: space-between;
+              width: 100%;
+              font-size: 8px;
+              font-weight: 800;
+              text-transform: uppercase;
+            }
 
             @media print {
               .inventory-stock-pdf {
                 width: 100%;
               }
 
-              .inventory-stock-pdf-header {
-  break-inside: avoid;
-}
+              .inventory-stock-print-page {
+                width: 100%;
+                break-inside: avoid;
+                page-break-inside: avoid;
+              }
 
-.inventory-stock-pdf-table {
-  break-inside: auto;
-}
+              .inventory-stock-pdf-table {
+                width: 100%;
+              }
 
-.inventory-stock-pdf-table thead {
-  display: table-header-group;
-}
-
-.inventory-stock-pdf-table tbody {
-  display: table-row-group;
-}
-
-            @page {
-  size: A4 landscape;
-  margin: 8mm 8mm 18mm 8mm;
-}
-
-.inventory-stock-print-wrapper .print-footer {
-  position: fixed;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  z-index: 9999;
-  padding: 4px 0;
-  border-top: 1px solid #777777;
-  background: #ffffff;
-  color: #333333;
-  font-size: 7px;
-  line-height: 1.15;
-  text-align: center;
-}
-
-.inventory-stock-print-wrapper .print-footer > div {
-  margin: 1px 0;
-}
-
-.inventory-stock-pages {
-  width: 100%;
-}
-
-.inventory-stock-print-page {
-  width: 100%;
-  margin: 0;
-  padding: 0;
-}
-
-.inventory-stock-print-page-break {
-  break-after: page;
-  page-break-after: always;
-}
-
-.inventory-stock-pdf-table {
-  width: 100%;
-  border-collapse: collapse;
-  table-layout: fixed;
-}
-
-.inventory-stock-pdf-table th,
-.inventory-stock-pdf-table td {
-  border: 1px solid #666666;
-  padding: 2px 3px;
-  height: 17px;
-  line-height: 1.05;
-  vertical-align: middle;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.inventory-stock-pdf-table th {
-  background: #E8EDF2 !important;
-  color: #000000 !important;
-  text-align: center;
-  font-size: 9px;
-  font-weight: 800;
-}
-
-.inventory-stock-pdf-table tbody tr:nth-child(even) td {
-  background: #d9d9d9;
-}
-
-.inventory-stock-pdf-table tbody tr:nth-child(odd) td {
-  background: #ffffff;
-}
-
-.inventory-stock-pdf-table td {
-  font-size: 9px;
-  font-weight: 600;
-  text-align: center;
-}
-
-.inventory-stock-pdf-table td.stock-col-make,
-.inventory-stock-pdf-table td.stock-col-model {
-  text-align: left;
-}
-
-.inventory-stock-pdf-table td.stock-col-stock-id {
-  text-align: left;
-  font-weight: 700;
-}
-
-.inventory-stock-title-row th {
-  height: 20px;
-  padding: 3px 5px;
- background: #E8EDF2 !important;
-  color: #000000 !important;
-  border-color: #666666;
-}
-
-.inventory-stock-title-content {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: 100%;
-  font-size: 8px;
-  font-weight: 800;
-  text-transform: uppercase;
-}
-
-.inventory-stock-logo {
-  display: block;
-  width: 72px;
-  height: 22px;
-  object-fit: contain;
-  object-position: left center;
-  flex-shrink: 0;
-}
-
-@media print {
-  .inventory-stock-pdf {
-    width: 100%;
-  }
-
-  .inventory-stock-print-page {
-    width: 100%;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .inventory-stock-print-page-break {
-    break-after: page;
-    page-break-after: always;
-  }
-
-  .inventory-stock-pdf-table {
-    width: 100%;
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .inventory-stock-pdf-table tr {
-    break-inside: avoid;
-    page-break-inside: avoid;
-  }
-
-  .inventory-stock-pdf-table thead {
-    display: table-header-group;
-  }
-}
+              .inventory-stock-pdf-table thead {
+                display: table-header-group;
+              }
+            }
           `}
         </style>
 
@@ -506,6 +423,10 @@ export default function InventoryStockPrintTemplate({
           {pages.map((pageCars, pageIndex) => {
             const isFirstPage = pageIndex === 0;
             const isLastPage = pageIndex === pages.length - 1;
+            let runningIndex = 0;
+            for (let i = 0; i < pageIndex; i++) {
+              runningIndex += pages[i].length;
+            }
 
             return (
               <section
@@ -529,9 +450,9 @@ export default function InventoryStockPrintTemplate({
                               />
                             )}
 
-                            <span>{company?.legal_entity_name || "Company"}</span>
+                            <span>{company?.legal_entity_name || "Company"} — Stock List</span>
 
-                            <span>{generatedDate}</span>
+                            <span>Total Vehicles: {cars.length} | Date: {generatedDate}</span>
                           </div>
                         </th>
                       </tr>
@@ -555,19 +476,22 @@ export default function InventoryStockPrintTemplate({
                   )}
 
                   <tbody>
-                    {pageCars.map((car) => (
-                      <tr key={car.id}>
-                        {selectedFieldDefinitions.map((field) => (
-                          <td
-                            key={`${car.id}-${field.key}`}
-                            className={getColumnClass(field.key)}
-                            title={String(formatFieldValue(car, field.key))}
-                          >
-                            {formatFieldValue(car, field.key)}
-                          </td>
-                        ))}
-                      </tr>
-                    ))}
+                    {pageCars.map((car, carIndex) => {
+                      const absoluteIndex = runningIndex + carIndex;
+                      return (
+                        <tr key={car.id}>
+                          {selectedFieldDefinitions.map((field) => (
+                            <td
+                              key={`${car.id}-${field.key}`}
+                              className={getColumnClass(field.key)}
+                              title={String(formatFieldValue(car, field.key, absoluteIndex))}
+                            >
+                              {formatFieldValue(car, field.key, absoluteIndex)}
+                            </td>
+                          ))}
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </section>
@@ -576,8 +500,6 @@ export default function InventoryStockPrintTemplate({
         </div>
 
         <div className="inventory-stock-pdf-header">
-          {/* <div className="inventory-stock-pdf-brand">PRIME RIDES</div> */}
-
           <div className="inventory-stock-pdf-company">
             {company?.legal_entity_name || "Company"}
           </div>

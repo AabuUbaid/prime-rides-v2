@@ -15,6 +15,7 @@ class Quote(models.Model):
         SAVED_EMI = "saved_emi", "Saved EMI Calculation"
 
     class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
         QUOTE = "quote", "Quote"
         BOOKED = "booked", "Booked"
         SOLD = "sold", "Sold"

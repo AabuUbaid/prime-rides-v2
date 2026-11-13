@@ -5,6 +5,7 @@ import { getQuotes } from "../../api/quotes";
 const STATUS_TABS = [
   { value: "open", label: "Open" },
   { value: "all", label: "All" },
+  { value: "draft", label: "Drafts" },
   { value: "quote", label: "Quotes" },
   { value: "booked", label: "Booked" },
   { value: "sold", label: "Sold" },
@@ -12,6 +13,7 @@ const STATUS_TABS = [
 ];
 
 const STATUS_LABELS = {
+  draft: "Draft",
   quote: "Quote",
   booked: "Booked",
   sold: "Sold",
@@ -55,6 +57,9 @@ function formatDate(value) {
 
 function getStatusClasses(status) {
   switch (status) {
+    case "draft":
+      return "border border-purple-200 bg-purple-50 text-purple-700";
+
     case "quote":
       return "border border-blue-200 bg-blue-50 text-blue-700";
 
@@ -245,8 +250,8 @@ export default function Quotes() {
                 type="button"
                 onClick={() => handleStatusChange(tab.value)}
                 className={`rounded-xl px-4 py-2 text-xs font-semibold transition ${active
-                    ? "border border-amber-200 bg-amber-50 text-amber-700 shadow-sm"
-                    : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
+                  ? "border border-amber-200 bg-amber-50 text-amber-700 shadow-sm"
+                  : "border border-slate-200 bg-white text-slate-600 hover:bg-slate-50"
                   }`}
               >
                 {tab.label}
