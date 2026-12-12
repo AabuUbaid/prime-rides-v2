@@ -230,7 +230,8 @@ CORS_ALLOWED_ORIGINS = [
     "http://192.168.0.179:5173",
     "https://dms.primerides.ae",
     "https://app.primerides.ae",
-    "https://prime-rides-v2-r5v1.onrender.com"
+    "https://prime-rides-v2-r5v1.onrender.com",
+    "https://prime-rides-test-app.onrender.com",
 ]
 
 # Default primary key field type
