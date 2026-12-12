@@ -50,6 +50,7 @@ ALLOWED_HOSTS = [
     "api.primerides.ae",
     "prime-rides-v2-r5v1.onrender.com",
     "prime-rides-v2-bak2.onrender.com",
+    ".onrender.com",
 ]
 
 
@@ -88,6 +89,7 @@ INSTALLED_APPS = [
 MIDDLEWARE = [
     'corsheaders.middleware.CorsMiddleware',
     'django.middleware.security.SecurityMiddleware',
+    'whitenoise.middleware.WhiteNoiseMiddleware',
     'django.contrib.sessions.middleware.SessionMiddleware',
     'django.middleware.common.CommonMiddleware',
     'django.middleware.csrf.CsrfViewMiddleware',
