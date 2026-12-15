@@ -407,40 +407,40 @@ def _balance_sheet_is_settled(*, quote):
         ):
             company_expenses += amount
 
-        if quote.payment_method == "Finance":
-            vehicle_price = (
-                getattr(quote, "emi_vehicle_price", None)
-                or Decimal("0.00")
-            )
+    if quote.payment_method == "Finance":
+        vehicle_price = (
+            getattr(quote, "emi_vehicle_price", None)
+            or Decimal("0.00")
+        )
 
-            vat_amount = (
-                getattr(quote, "emi_vat_amount", None)
-                or Decimal("0.00")
-            )
+        vat_amount = (
+            getattr(quote, "emi_vat_amount", None)
+            or Decimal("0.00")
+        )
 
-            base_vehicle_amount = vehicle_price + vat_amount
+        base_vehicle_amount = vehicle_price + vat_amount
 
-        else:
-            cash_deal = (
-                CashDeal.objects
-                .filter(quote=quote)
-                .order_by("-updated_at", "-id")
-                .first()
-            )
+    else:
+        cash_deal = (
+            CashDeal.objects
+            .filter(quote=quote)
+            .order_by("-updated_at", "-id")
+            .first()
+        )
 
-            if cash_deal is None:
-                return False
+        if cash_deal is None:
+            return False
 
-            base_vehicle_amount = (
-                cash_deal.selling_price
-                or Decimal("0.00")
-            )
+        base_vehicle_amount = (
+            cash_deal.selling_price
+            or Decimal("0.00")
+        )
 
-        # Match the Finance Balance Sheet calculation:
-        # Vehicle selling price + actual company expenses.
-        total_spent = base_vehicle_amount + company_expenses
+    # Match the Finance Balance Sheet calculation:
+    # Vehicle selling price + actual company expenses.
+    total_spent = base_vehicle_amount + company_expenses
 
-        return total_received == total_spent
+    return total_received == total_spent
 
        
 @transaction.atomic
@@ -890,6 +890,14 @@ def advance_progression_stage(
                 new_status=Car.Status.SOLD,
             )
 
+        if progression.quote.status == Quote.Status.BOOKED:
+            progression.quote.status = Quote.Status.SOLD
+            progression.quote.save(
+                update_fields=[
+                    "status",
+                    "updated_at",
+                ]
+            )
 
         progression.status = Progression.Status.COMPLETED
         progression.current_stage = Progression.Stage.COMPLETED

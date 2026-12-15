@@ -1,5 +1,7 @@
 from decimal import Decimal, ROUND_HALF_UP
 
+from customers.services import normalize_phone_number
+
 from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from django.db.models import Sum
@@ -2047,20 +2049,14 @@ def resolve_customer(
         customer_name or ""
     ).strip()
 
-    customer_mobile = (
-        customer_mobile or ""
-    ).strip()
-
-    if not customer_mobile:
-        _raise_validation(
-            "Customer mobile is required.",
-            field="customer_mobile",
-        )
+    normalized_mobile = normalize_phone_number(
+        customer_mobile,
+    )
 
     customer = (
         Customer.objects
         .filter(
-            phone_number=customer_mobile,
+            phone_number=normalized_mobile,
         )
         .first()
     )
@@ -2070,9 +2066,8 @@ def resolve_customer(
 
     customer = Customer.objects.create(
         customer_name=customer_name,
-        phone_number=customer_mobile,
+        phone_number=normalized_mobile,
         email="",
-        # Agent stays null for now.
     )
 
     return customer, True
@@ -2285,6 +2280,7 @@ def create_emi_sheet(
     service_package_id=None,
     created_by=None,
     special_price_request_id=None,
+    status=EmiSheet.Status.ACTIVE,
     **kwargs,
 ):
     """
@@ -2369,6 +2365,7 @@ def create_emi_sheet(
     emi_sheet = EmiSheet.objects.create(
         emi_number=emi_number,
         created_by=created_by,
+        status=status,
 
 
         # ---------------------------------------------
@@ -2379,9 +2376,7 @@ def create_emi_sheet(
             customer_name or ""
         ).strip(),
 
-        customer_mobile=(
-            customer_mobile or ""
-        ).strip(),
+        customer_mobile=customer.phone_number,
 
         # ---------------------------------------------
         # Vehicle
@@ -2691,7 +2686,7 @@ def create_emi_sheet(
     # Bind / consume Special Price approval
     # -----------------------------------------------------
 
-    if special_price_request is not None:
+    if special_price_request is not None and status != EmiSheet.Status.DRAFT:
         special_price_request.emi_sheet = emi_sheet
         special_price_request.status = (
             SpecialPriceRequest.Status.USED
@@ -2718,24 +2713,40 @@ def update_emi_sheet(
     emi_sheet,
     customer_name=None,
     customer_mobile=None,
+    status=None,
 ):
-    """
-    Update editable EMI sheet information.
-
-    Financial and historical snapshot fields are intentionally
-    not recalculated or modified.
-    """
-
     if customer_name is not None:
         emi_sheet.customer_name = customer_name.strip()
 
     if customer_mobile is not None:
-        emi_sheet.customer_mobile = customer_mobile.strip()
+        emi_sheet.customer_mobile = normalize_phone_number(
+            customer_mobile,
+        )
+
+    if status is not None and status != emi_sheet.status:
+        allowed_transitions = {
+            EmiSheet.Status.DRAFT: {
+                EmiSheet.Status.ACTIVE,
+                EmiSheet.Status.CANCELLED,
+            },
+            EmiSheet.Status.ACTIVE: {
+                EmiSheet.Status.CANCELLED,
+            },
+            EmiSheet.Status.CANCELLED: set(),
+        }
+
+        if status not in allowed_transitions.get(emi_sheet.status, set()):
+            raise DjangoValidationError(
+                f"Cannot change EMI status from {emi_sheet.status} to {status}."
+            )
+
+        emi_sheet.status = status
 
     emi_sheet.save(
         update_fields=[
             "customer_name",
             "customer_mobile",
+            "status",
             "updated_at",
         ]
     )

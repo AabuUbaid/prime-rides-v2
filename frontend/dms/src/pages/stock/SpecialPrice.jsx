@@ -47,6 +47,27 @@ function getCarLabel(request) {
   );
 }
 
+function getTotalCost(request) {
+  const purchase = request?.inventory_purchase_cost;
+  const expenses = request?.inventory_vehicle_expenses;
+
+  if (
+    (purchase === null || purchase === undefined || purchase === "") &&
+    (expenses === null || expenses === undefined || expenses === "")
+  ) {
+    return null;
+  }
+
+  const purchaseNum = Number(purchase || 0);
+  const expensesNum = Number(expenses || 0);
+
+  if (Number.isNaN(purchaseNum) || Number.isNaN(expensesNum)) {
+    return null;
+  }
+
+  return purchaseNum + expensesNum;
+}
+
 export default function SpecialPrice() {
   const { user } = useAuth();
 
@@ -338,9 +359,9 @@ export default function SpecialPrice() {
                           {[
                             vehicle.colour && `Colour: ${vehicle.colour}`,
                             vehicle.chassis_number &&
-                              `Chassis: ${vehicle.chassis_number}`,
+                            `Chassis: ${vehicle.chassis_number}`,
                             vehicle.engine_number &&
-                              `Engine: ${vehicle.engine_number}`,
+                            `Engine: ${vehicle.engine_number}`,
                           ]
                             .filter(Boolean)
                             .join(" • ")}
@@ -528,8 +549,17 @@ export default function SpecialPrice() {
                                   )}
                                 </span>
                               </span>
+
+                              <span>
+                                Total:{" "}
+                                <span className="font-bold text-slate-900">
+                                  AED {formatCurrency(getTotalCost(request))}
+                                </span>
+                              </span>
                             </div>
                           )}
+
+
                         </div>
                       </div>
                     </td>

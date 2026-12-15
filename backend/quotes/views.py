@@ -91,7 +91,7 @@ class QuoteDetailView(APIView):
             and quote.salesperson_id != user.id
         ):
             raise PermissionDenied(
-                "You do not have permission to view this Quote."
+                "You do not have permission to access this Quote."
             )
 
         return quote
@@ -109,7 +109,7 @@ class QuoteDetailView(APIView):
             status=status.HTTP_200_OK,
         )
     def patch(self, request, pk):
-        quote = self.get_object(pk)
+        quote = self.get_object(pk, request.user)
 
         serializer = QuoteUpdateSerializer(
             quote,
@@ -123,6 +123,9 @@ class QuoteDetailView(APIView):
 
         validated_data = serializer.validated_data
 
+        if getattr(request.user, "role", None) == "SALES_STAFF":
+            validated_data.pop("salesperson", None)
+
         expense_updates = validated_data.pop(
             "expense_updates",
             [],
@@ -134,7 +137,7 @@ class QuoteDetailView(APIView):
             **validated_data,
         )
 
-        quote = self.get_object(pk)
+        quote = get_quote(pk)
 
         return Response(
             {

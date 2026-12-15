@@ -3,19 +3,61 @@ from django.db import models
 
 
 class Insurance(models.Model):
+    class SourceType(models.TextChoices):
+        DEAL = "deal", "Vehicle Purchase"
+        EXTERNAL = "external", "External / Standalone"
+
     class ApplicationStatus(models.TextChoices):
         APPLIED = "applied", "Applied"
         DOCUMENTS_PENDING = "documents_pending", "Documents Pending"
         APPROVED = "approved", "Approved"
 
+    class RenewalStatus(models.TextChoices):
+        INFORMED_CUSTOMER = (
+            "informed_customer",
+            "Informed Customer",
+        )
+        APPLIED_NEW = (
+            "applied_new",
+            "Applied New",
+        )
+        FOLLOW_UP = (
+            "follow_up",
+            "Follow Up",
+        )
+        NOT_INTERESTED = (
+            "not_interested",
+            "Not Interested",
+        )
+        NEW_INSURANCE_APPROVED = (
+            "new_insurance_approved",
+            "New Insurance Approved",
+        )
+
     # -------------------------------------------------
     # Source transaction
     # -------------------------------------------------
 
+    source_type = models.CharField(
+        max_length=20,
+        choices=SourceType.choices,
+        default=SourceType.DEAL,
+    )
+
     quote = models.OneToOneField(
         "quotes.Quote",
         on_delete=models.PROTECT,
+        null=True,
+        blank=True,
         related_name="insurance",
+    )
+
+    customer = models.ForeignKey(
+        "customers.Customer",
+        on_delete=models.PROTECT,
+        null=True,
+        blank=True,
+        related_name="insurance_records",
     )
 
     bank_loan = models.OneToOneField(
@@ -96,6 +138,8 @@ class Insurance(models.Model):
 
     payment_method = models.CharField(
         max_length=30,
+        blank=True,
+        default="External",
     )
 
     # -------------------------------------------------
@@ -107,27 +151,6 @@ class Insurance(models.Model):
         choices=ApplicationStatus.choices,
         default=ApplicationStatus.APPLIED,
     )
-    class RenewalStatus(models.TextChoices):
-        INFORMED_CUSTOMER = (
-            "informed_customer",
-            "Informed Customer",
-        )
-        APPLIED_NEW = (
-            "applied_new",
-            "Applied New",
-        )
-        FOLLOW_UP = (
-            "follow_up",
-            "Follow Up",
-        )
-        NOT_INTERESTED = (
-            "not_interested",
-            "Not Interested",
-        )
-        NEW_INSURANCE_APPROVED = (
-            "new_insurance_approved",
-            "New Insurance Approved",
-        )
 
     policy_number = models.CharField(
         max_length=100,
@@ -142,6 +165,7 @@ class Insurance(models.Model):
     remark = models.TextField(
         blank=True,
     )
+
     renewal_status = models.CharField(
         max_length=40,
         choices=RenewalStatus.choices,
@@ -174,10 +198,11 @@ class Insurance(models.Model):
     def __str__(self):
         return (
             f"Insurance - "
-            f"{self.vehicle_stock_id} - "
+            f"{self.vehicle_stock_id or 'External'} - "
             f"{self.customer_name}"
         )
-        
+
+
 class InsurancePolicy(models.Model):
     insurance = models.ForeignKey(
         Insurance,

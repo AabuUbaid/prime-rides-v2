@@ -1,5 +1,5 @@
 from decimal import Decimal
-
+from customers.services import normalize_phone_number
 from rest_framework import serializers
 
 from inventory.models import Car
@@ -776,6 +776,15 @@ class EmiSheetCreateSerializer(
         required=False,
         default=list,
     )
+    
+    status = serializers.ChoiceField(
+        choices=[
+            EmiSheet.Status.DRAFT,
+            EmiSheet.Status.ACTIVE,
+        ],
+        required=False,
+        default=EmiSheet.Status.ACTIVE,
+    )
 
     def validate_customer_name(self, value):
         value = value.strip()
@@ -788,14 +797,7 @@ class EmiSheetCreateSerializer(
         return value
 
     def validate_customer_mobile(self, value):
-        value = value.strip()
-
-        if not value:
-            raise serializers.ValidationError(
-                "Customer mobile is required."
-            )
-
-        return value
+        return normalize_phone_number(value)
 
     def validate(self, attrs):
     # -------------------------------------------------
@@ -940,6 +942,11 @@ class EmiSheetUpdateSerializer(serializers.Serializer):
         max_length=30,
         required=False,
     )
+    
+    status = serializers.ChoiceField(
+        choices=EmiSheet.Status.choices,
+        required=False,
+    )
 
     def validate_customer_name(self, value):
         value = value.strip()
@@ -952,14 +959,7 @@ class EmiSheetUpdateSerializer(serializers.Serializer):
         return value
 
     def validate_customer_mobile(self, value):
-        value = value.strip()
-
-        if not value:
-            raise serializers.ValidationError(
-                "Customer mobile is required."
-            )
-
-        return value
+        return normalize_phone_number(value)
 # =========================================================
 # EMI SHEET RESPONSE
 # =========================================================
@@ -972,6 +972,9 @@ class EmiSheetSerializer(
         many=True,
         read_only=True,
     )
+    
+    is_promoted_to_quote = serializers.SerializerMethodField()
+    can_reuse = serializers.SerializerMethodField()
 
     class Meta:
         model = EmiSheet
@@ -1032,6 +1035,12 @@ class EmiSheetSerializer(
             "service_package_amount",
             # Status
             "status",
+            
+            "include_other_expenses",
+            "driving_license",
+            "service_package_selected",
+            "is_promoted_to_quote",
+            "can_reuse",
 
             # Expenses
             "expenses",
@@ -1044,6 +1053,12 @@ class EmiSheetSerializer(
         ]
 
         read_only_fields = fields
+        
+    def get_is_promoted_to_quote(self, obj):
+        return obj.quotes.exclude(status="cancelled").exists()
+
+    def get_can_reuse(self, obj):
+        return not self.get_is_promoted_to_quote(obj)
 
 
 # =========================================================
@@ -1138,6 +1153,8 @@ class BankLoanSerializer(
             if part
         ).strip()
 
+        return full_name or obj.agent.email or obj.agent.username
+
     def get_finance_receipt_created(self, obj):
         from finance.models import CashReceipt
 
@@ -1150,8 +1167,6 @@ class BankLoanSerializer(
             category=CashReceipt.Category.OTHER,
             amount=obj.approved_finance,
         ).exists()
-
-        return full_name or obj.agent.email or obj.agent.username
 
 # =========================================================
 # BANK LOAN CREATE

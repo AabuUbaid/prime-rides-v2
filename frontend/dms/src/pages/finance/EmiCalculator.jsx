@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useSearchParams } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 
 import { getCars, getCar } from "../../api/inventory";
@@ -11,6 +11,7 @@ import {
   getBanks,
   getExpensePresets,
   getServicePackages,
+  getEmi,
   calculateEmi,
   saveEmiSheet,
 } from "../../api/finance";
@@ -21,6 +22,12 @@ function EmiCalculator() {
   const { user } = useAuth();
 
   const navigate = useNavigate();
+
+  const [searchParams] = useSearchParams();
+  const reuseEmiId = searchParams.get("reuse");
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerMobile, setCustomerMobile] = useState("");
 
   const [vehicleSearch, setVehicleSearch] = useState("");
   const [vehicleResults, setVehicleResults] = useState([]);
@@ -158,6 +165,75 @@ function EmiCalculator() {
   }, []);
 
   useEffect(() => {
+    if (!reuseEmiId) return;
+
+    let cancelled = false;
+    async function loadReusableEmi() {
+      try {
+        const response = await getEmi(reuseEmiId);
+        const data = response?.data ?? response;
+        if (cancelled || !data) return;
+
+        if (data.is_promoted_to_quote) {
+          setCalculationError(
+            "This EMI has already been promoted to a Quote and cannot be reused.",
+          );
+          return;
+        }
+
+        setCustomerName(data.customer_name || "");
+        setCustomerMobile(data.customer_mobile || "");
+        setVehiclePrice(data.vehicle_price ?? "");
+        setDownPayment(data.down_payment ?? "");
+        setTenureYears(data.tenure_years ? String(data.tenure_years) : "");
+        setSelectedBankId(data.bank ? String(data.bank) : "");
+        setIncludeOtherExpenses(Boolean(data.include_other_expenses));
+        setDrivingLicense(Boolean(data.driving_license));
+
+        if (data.manual_rate_used && data.interest_rate) {
+          setCustomInterestEnabled(true);
+          setCustomInterestRate(String(data.interest_rate));
+        }
+
+        if (Array.isArray(data.expenses)) {
+          setSelectedExpenseTypes(
+            data.expenses.map((e) => e.expense_type).filter(Boolean),
+          );
+        }
+
+        if (data.car) {
+          setVehicleSource("inventory");
+          const carRes = await getCar(data.car);
+          if (!cancelled) {
+            setSelectedVehicle(carRes?.data || carRes);
+          }
+        } else {
+          setVehicleSource("manual");
+          setManualVehicle({
+            make: data.vehicle_make || "",
+            model: data.vehicle_model || "",
+            variant: data.vehicle_variant || "",
+            year: data.vehicle_year ? String(data.vehicle_year) : "",
+            colour: data.vehicle_colour || "",
+            mileage: data.vehicle_mileage ? String(data.vehicle_mileage) : "",
+            chassis_number: data.vehicle_chassis_number || "",
+            engine_number: data.vehicle_engine_number || "",
+          });
+        }
+      } catch (err) {
+        if (!cancelled) {
+          setCalculationError("Unable to load EMI for reuse.");
+        }
+      }
+    }
+
+    loadReusableEmi();
+    return () => {
+      cancelled = true;
+    };
+  }, [reuseEmiId]);
+
+  useEffect(() => {
     async function loadApprovedSpecialPrices() {
       if (vehicleSource !== "inventory" || !selectedVehicle?.id) {
         setApprovedSpecialPriceRequests([]);
@@ -173,10 +249,10 @@ function EmiCalculator() {
 
         const approved = Array.isArray(requests)
           ? requests.filter(
-              (request) =>
-                String(request.car) === String(selectedVehicle.id) &&
-                request.status === "approved",
-            )
+            (request) =>
+              String(request.car) === String(selectedVehicle.id) &&
+              request.status === "approved",
+          )
           : [];
 
         setApprovedSpecialPriceRequests(approved);
@@ -273,10 +349,10 @@ function EmiCalculator() {
     setCalculationError("");
 
     const customerName =
-      document.getElementById("customer_name")?.value.trim() || "";
+      customerName.trim();
 
     const customerMobile =
-      document.getElementById("customer_mobile")?.value.trim() || "";
+      customerMobile.trim();
 
     if (!customerName || !customerMobile) {
       setCalculationError("Customer name and mobile are required.");
@@ -414,7 +490,7 @@ function EmiCalculator() {
     }
   }
 
-  async function handleSaveEmi() {
+  async function handleSaveEmi(saveStatus = "active") {
     if (!calculationResult) {
       setCalculationError("Please calculate the EMI before saving.");
       return;
@@ -422,11 +498,9 @@ function EmiCalculator() {
 
     setCalculationError("");
 
-    const customerName =
-      document.getElementById("customer_name")?.value.trim() || "";
+    const customerName = customerName.trim();
 
-    const customerMobile =
-      document.getElementById("customer_mobile")?.value.trim() || "";
+    const customerMobile = customerMobile.trim();
 
     if (!customerName || !customerMobile) {
       setCalculationError("Customer name and mobile are required.");
@@ -454,6 +528,7 @@ function EmiCalculator() {
         service_package_id: selectedServicePackageId
           ? Number(selectedServicePackageId)
           : null,
+        status: saveStatus,
       };
 
       if (vehicleSource === "inventory") {
@@ -633,6 +708,8 @@ function EmiCalculator() {
 
                 <input
                   id="customer_name"
+                  value={customerName}
+                  onChange={(event) => setCustomerName(event.target.value)}
                   type="text"
                   placeholder="Enter customer name"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15"
@@ -650,6 +727,8 @@ function EmiCalculator() {
                 <input
                   id="customer_mobile"
                   type="tel"
+                  value={customerMobile}
+                  onChange={(event) => setCustomerMobile(event.target.value)}
                   placeholder="Enter mobile number"
                   className="h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm text-slate-800 outline-none transition placeholder:text-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15"
                 />
@@ -1140,7 +1219,7 @@ function EmiCalculator() {
                         Number(selectedVehicle.least_selling_price),
                       ) &&
                       Number(vehiclePrice) <
-                        Number(selectedVehicle.least_selling_price) &&
+                      Number(selectedVehicle.least_selling_price) &&
                       user?.role !== "MASTER" && (
                         <div className="mt-4 rounded-md border border-green-200 bg-green-50 p-4">
                           <p className="text-sm font-medium text-green-900">
@@ -1213,7 +1292,7 @@ function EmiCalculator() {
                       Number(selectedVehicle?.least_selling_price),
                     ) &&
                       Number(vehiclePrice) <
-                        Number(selectedVehicle.least_selling_price) && (
+                      Number(selectedVehicle.least_selling_price) && (
                         <div className="mt-4 rounded-md border border-amber-200 bg-amber-50 p-4">
                           <p className="text-sm font-medium text-amber-900">
                             Special Price Approval Required
@@ -1744,7 +1823,16 @@ function EmiCalculator() {
 
             <button
               type="button"
-              onClick={handleSaveEmi}
+              onClick={() => handleSaveEmi("draft")}
+              disabled={calculationLoading || !calculationResult}
+              className="rounded-xl border border-purple-300 bg-purple-50 px-5 py-2.5 text-sm font-bold text-purple-800 shadow-sm transition hover:bg-purple-100 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {calculationLoading ? "Saving..." : "Save as Draft"}
+            </button>
+
+            <button
+              type="button"
+              onClick={() => handleSaveEmi("active")}
               disabled={calculationLoading || !calculationResult}
               className="rounded-xl bg-amber-500 px-5 py-2.5 text-sm font-bold text-slate-950 shadow-sm transition hover:bg-amber-400 disabled:cursor-not-allowed disabled:opacity-50"
             >

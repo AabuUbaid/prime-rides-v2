@@ -4,6 +4,7 @@ from .views import (
     CashReceiptReportView,
     FinanceReportView,
     InventoryReportView,
+    MasterExcelReportView,
     OperationalPerformanceReportView,
     SalesReportView,
     VehicleAdditionReportView,
@@ -52,5 +53,10 @@ urlpatterns = [
         "operational-performance/",
         OperationalPerformanceReportView.as_view(),
         name="operational-performance-report",
+    ),
+    path(
+        "master-excel/",
+        MasterExcelReportView.as_view(),
+        name="master-excel-report",
     ),
 ]

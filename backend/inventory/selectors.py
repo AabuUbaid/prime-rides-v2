@@ -211,6 +211,163 @@ class InventorySelector:
             ),
             id=car_id,
         )
+        
+    @staticmethod
+    def get_sale_details(car):
+        if car.status != Car.Status.SOLD:
+            return None
+
+        from quotes.models import Quote
+        from finance.models import BankLoan, CashDeal
+        from progression.models import Progression
+
+        # 1. Prefer a completed Progression linked to this vehicle
+        progression = (
+            Progression.objects
+            .select_related(
+                "quote",
+                "quote__customer",
+                "quote__salesperson",
+                "quote__emi_sheet",
+                "bank_loan",
+                "cash_deal",
+            )
+            .filter(
+                Q(quote__car=car)
+                | Q(bank_loan__car=car)
+                | Q(cash_deal__car=car)
+                | Q(quote__vehicle_stock_id=car.stock_id)
+            )
+            .order_by("-completed_at", "-updated_at")
+            .first()
+        )
+
+        quote = progression.quote if progression else None
+
+        # 2. Fallback: find the authoritative Quote for this vehicle
+        if quote is None:
+            quote = (
+                Quote.objects
+                .select_related("customer", "salesperson", "emi_sheet")
+                .filter(
+                    Q(car=car)
+                    | Q(emi_sheet__car=car)
+                    | Q(vehicle_stock_id=car.stock_id)
+                )
+                .exclude(status__in=[Quote.Status.CANCELLED, Quote.Status.DRAFT])
+                .order_by(
+                    Case(
+                        When(status=Quote.Status.SOLD, then=Value(0)),
+                        When(status=Quote.Status.BOOKED, then=Value(1)),
+                        default=Value(2),
+                    ),
+                    "-updated_at",
+                )
+                .first()
+            )
+
+        if quote is None:
+            return {
+                "has_deal_record": False,
+                "sold_at": car.updated_at,
+            }
+
+        bank_loan = (
+            progression.bank_loan
+            if progression and progression.bank_loan_id
+            else (
+                BankLoan.objects
+                .filter(quote=quote)
+                .order_by(
+                    Case(
+                        When(status=BankLoan.Status.APPROVED, then=Value(0)),
+                        default=Value(1),
+                    ),
+                    "-updated_at",
+                )
+                .first()
+            )
+        )
+
+        cash_deal = (
+            progression.cash_deal
+            if progression and progression.cash_deal_id
+            else CashDeal.objects.filter(quote=quote).first()
+        )
+
+        salesperson = quote.salesperson
+        salesperson_name = None
+        if salesperson:
+            full_name = f"{salesperson.first_name} {salesperson.last_name}".strip()
+            salesperson_name = full_name or salesperson.email
+
+        if quote.payment_method == Quote.PaymentMethod.CASH and cash_deal:
+            selling_price = cash_deal.selling_price
+        elif bank_loan and bank_loan.selling_price is not None:
+            selling_price = bank_loan.selling_price
+        else:
+            selling_price = quote.price
+
+        delivery_note = getattr(quote, "delivery_note", None)
+        proforma = getattr(quote, "proforma", None)
+        insurance = getattr(quote, "insurance", None)
+
+        sold_at = (
+            (progression.completed_at if progression else None)
+            or quote.updated_at
+            or car.updated_at
+        )
+
+        return {
+            "has_deal_record": True,
+            "sold_at": sold_at,
+            "quote_id": quote.id,
+            "quote_number": quote.quote_number,
+            "quote_status": quote.status,
+            "payment_method": quote.payment_method,
+            "selling_price": selling_price,
+            "customer_id": quote.customer_id,
+            "customer_name": (
+                quote.customer.customer_name
+                if quote.customer
+                else quote.customer_name
+            ),
+            "customer_mobile": (
+                quote.customer.phone_number
+                if quote.customer
+                else quote.customer_mobile
+            ),
+            "salesperson_name": salesperson_name,
+            "bank_loan": (
+                {
+                    "id": bank_loan.id,
+                    "bank_name": bank_loan.bank_name,
+                    "status": bank_loan.status,
+                    "requested_finance": bank_loan.requested_finance,
+                    "approved_finance": bank_loan.approved_finance,
+                    "down_payment": quote.down_payment,
+                }
+                if bank_loan
+                else None
+            ),
+            "cash_deal": (
+                {
+                    "id": cash_deal.id,
+                    "status": cash_deal.status,
+                    "advance_amount": cash_deal.advance_amount,
+                    "balance_amount": cash_deal.balance_amount,
+                }
+                if cash_deal
+                else None
+            ),
+            "progression_id": progression.id if progression else None,
+            "registration_emirate": (
+                progression.registration_emirate if progression else None
+            ),
+            "delivery_note_id": delivery_note.id if delivery_note else None,
+            "proforma_id": proforma.id if proforma else None,
+            "insurance_id": insurance.id if insurance else None,
+        }
 
     # @staticmethod
     # def get_car_images(car):

@@ -827,6 +827,13 @@ export default function QuoteDetail() {
       (value) => value !== null && value !== undefined && value !== "",
     );
 
+  const canReuseQuote =
+    !quote.cash_deal?.id &&
+    !quote.active_bank_loan?.id &&
+    !quote.loan_approved &&
+    !quote.deal_closed &&
+    quote.status !== "sold";
+
   return (
     <div className="mx-auto w-full max-w-[1600px] px-4 py-6 sm:px-6 lg:px-8">
       <div className="no-print-screen">
@@ -889,14 +896,16 @@ export default function QuoteDetail() {
           </label>
 
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => navigate(`/deals/new?reuse=${quote.id}`)}
-              disabled={saving || printing}
-              className="no-print inline-flex items-center gap-2 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
-            >
-              Reuse Quote
-            </button>
+            {canReuseQuote && (
+              <button
+                type="button"
+                onClick={() => navigate(`/deals/new?reuse=${quote.id}`)}
+                disabled={saving || printing}
+                className="no-print inline-flex items-center gap-2 rounded-xl border border-amber-400 bg-amber-50 px-4 py-2.5 text-sm font-semibold text-amber-800 transition hover:bg-amber-100 disabled:cursor-not-allowed disabled:opacity-60"
+              >
+                Reuse Quote
+              </button>
+            )}
 
             <button
               type="button"

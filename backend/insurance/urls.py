@@ -8,6 +8,8 @@ from .views import (
     InsuranceRenewalStartAPIView,
     InsuranceRenewalStatusUpdateAPIView,
     InsuranceStatusUpdateAPIView,
+    InsuranceBulkImportAPIView,
+    StandaloneInsuranceCreateAPIView,
 )
 
 
@@ -46,5 +48,15 @@ urlpatterns = [
         "<int:pk>/renewal/approve/",
         InsuranceRenewalApproveAPIView.as_view(),
         name="insurance-renewal-approve",
-),
+    ),
+    path(
+        "standalone/",
+        StandaloneInsuranceCreateAPIView.as_view(),
+        name="insurance-standalone-create",
+    ),
+    path(
+        "import/",
+        InsuranceBulkImportAPIView.as_view(),
+        name="insurance-bulk-import",
+    ),
 ]

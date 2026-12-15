@@ -538,6 +538,7 @@ class CarDetailSerializer(
     expense_summary = serializers.SerializerMethodField()
     stock_age_days = serializers.SerializerMethodField()
     is_aged_90_plus = serializers.SerializerMethodField()
+    sale_details = serializers.SerializerMethodField()
 
     def get_expense_summary(self, obj):
 
@@ -564,6 +565,14 @@ class CarDetailSerializer(
             return False
 
         return stock_age_days >= 90
+    
+    def get_sale_details(self, obj):
+        if obj.status != Car.Status.SOLD:
+            return None
+
+        from .selectors import InventorySelector
+
+        return InventorySelector.get_sale_details(obj)
     
     def get_fields(self):
         fields = super().get_fields()
@@ -605,6 +614,7 @@ class CarDetailSerializer(
             "created_at",
             "stock_age_days",
             "is_aged_90_plus",
+            "sale_details",
             "updated_at",
             "images",
             "expenses",

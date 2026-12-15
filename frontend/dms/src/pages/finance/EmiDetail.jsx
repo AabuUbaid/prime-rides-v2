@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 
-import { deleteEmi, getEmi } from "../../api/finance";
+import { deleteEmi, getEmi, updateEmiSheet } from "../../api/finance";
 import {
   getCompanies,
   getCompanyDocuments,
@@ -103,6 +103,26 @@ function EmiDetail() {
   const [error, setError] = useState("");
   const [deleting, setDeleting] = useState(false);
   const [printing, setPrinting] = useState(false);
+
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+
+  async function handleStatusUpdate(nextStatus) {
+    try {
+      setUpdatingStatus(true);
+      const response = await updateEmiSheet(id, { status: nextStatus });
+      const updated = getResponseData(response);
+      setEmi(updated || emi);
+      toast.success(
+        nextStatus === "active"
+          ? "EMI finalized and set to Active."
+          : "EMI status updated.",
+      );
+    } catch (err) {
+      toast.error(getApiErrorMessage(err, "Unable to update EMI status."));
+    } finally {
+      setUpdatingStatus(false);
+    }
+  }
 
   const [company, setCompany] = useState(null);
   const [companyLoading, setCompanyLoading] = useState(true);
@@ -384,14 +404,19 @@ function EmiDetail() {
                   {displayValue(emi.emi_number)}
                 </h2>
 
+                {emi.is_promoted_to_quote && (
+                  <span className="inline-flex rounded-full border border-blue-200 bg-blue-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide text-blue-700">
+                    Promoted to Quote
+                  </span>
+                )}
+
                 <span
-                  className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${
-                    emi.status === "active"
-                      ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                      : emi.status === "cancelled"
-                        ? "border-rose-200 bg-rose-50 text-rose-700"
-                        : "border-slate-200 bg-slate-100 text-slate-600"
-                  }`}
+                  className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${emi.status === "active"
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                    : emi.status === "cancelled"
+                      ? "border-rose-200 bg-rose-50 text-rose-700"
+                      : "border-slate-200 bg-slate-100 text-slate-600"
+                    }`}
                 >
                   {statusLabel}
                 </span>
@@ -412,6 +437,27 @@ function EmiDetail() {
 
                 <span>Add Company Seal &amp; Stamp</span>
               </label>
+
+              {emi.status === "draft" && (
+                <button
+                  type="button"
+                  onClick={() => handleStatusUpdate("active")}
+                  disabled={updatingStatus}
+                  className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-sm transition hover:bg-emerald-700 disabled:opacity-60"
+                >
+                  {updatingStatus ? "Updating..." : "Finalize EMI"}
+                </button>
+              )}
+
+              {emi.can_reuse && (
+                <button
+                  type="button"
+                  onClick={() => navigate(`/finance/emi?reuse=${emi.id}`)}
+                  className="rounded-xl border border-amber-400 bg-amber-50 px-4 py-2 text-sm font-bold text-amber-800 transition hover:bg-amber-100"
+                >
+                  Reuse EMI
+                </button>
+              )}
 
               <button
                 type="button"
@@ -528,12 +574,12 @@ function EmiDetail() {
                 label="Mileage"
                 value={
                   emi.vehicle_mileage === null ||
-                  emi.vehicle_mileage === undefined ||
-                  emi.vehicle_mileage === ""
+                    emi.vehicle_mileage === undefined ||
+                    emi.vehicle_mileage === ""
                     ? "-"
                     : `${Number(emi.vehicle_mileage).toLocaleString(
-                        "en-AE",
-                      )} km`
+                      "en-AE",
+                    )} km`
                 }
               />
 
@@ -609,9 +655,8 @@ function EmiDetail() {
                 value={
                   emi.tenure_years === null || emi.tenure_years === undefined
                     ? "-"
-                    : `${emi.tenure_years} ${
-                        Number(emi.tenure_years) === 1 ? "Year" : "Years"
-                      }`
+                    : `${emi.tenure_years} ${Number(emi.tenure_years) === 1 ? "Year" : "Years"
+                    }`
                 }
               />
             </div>

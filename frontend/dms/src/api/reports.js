@@ -43,3 +43,23 @@ export function getVehicleSalesReport(params = {}) {
 export function getOperationalPerformanceReport(params = {}) {
   return getReport("operational-performance", params);
 }
+
+export function downloadMasterExcelReport(params = {}) {
+  const query = new URLSearchParams();
+
+  Object.entries(params).forEach(([key, value]) => {
+    if (value !== "" && value !== null && value !== undefined) {
+      query.append(key, value);
+    }
+  });
+
+  const queryString = query.toString();
+
+  return apiClient(
+    `/reports/master-excel/${queryString ? `?${queryString}` : ""}`,
+    {
+      method: "GET",
+      responseType: "blob",
+    },
+  );
+}
