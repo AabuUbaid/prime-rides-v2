@@ -348,13 +348,10 @@ function EmiCalculator() {
   async function handleCalculateEmi() {
     setCalculationError("");
 
-    const customerName =
-      customerName.trim();
+    const trimmedName = customerName.trim();
+    const trimmedMobile = customerMobile.trim();
 
-    const customerMobile =
-      customerMobile.trim();
-
-    if (!customerName || !customerMobile) {
+    if (!trimmedName || !trimmedMobile) {
       setCalculationError("Customer name and mobile are required.");
       return;
     }
@@ -437,8 +434,8 @@ function EmiCalculator() {
       setCalculationLoading(true);
 
       const payload = {
-        customer_name: customerName,
-        customer_mobile: customerMobile,
+        customer_name: trimmedName,
+        customer_mobile: trimmedMobile,
         vehicle_price: Number(vehiclePrice),
         vat_enabled: true,
         down_payment: Number(downPayment),
@@ -498,11 +495,10 @@ function EmiCalculator() {
 
     setCalculationError("");
 
-    const customerName = customerName.trim();
+    const trimmedName = customerName.trim();
+    const trimmedMobile = customerMobile.trim();
 
-    const customerMobile = customerMobile.trim();
-
-    if (!customerName || !customerMobile) {
+    if (!trimmedName || !trimmedMobile) {
       setCalculationError("Customer name and mobile are required.");
       return;
     }
@@ -511,8 +507,8 @@ function EmiCalculator() {
       setCalculationLoading(true);
 
       const payload = {
-        customer_name: customerName,
-        customer_mobile: customerMobile,
+        customer_name: trimmedName,
+        customer_mobile: trimmedMobile,
         vehicle_price: Number(vehiclePrice),
         vat_enabled: true,
         down_payment: Number(downPayment),
