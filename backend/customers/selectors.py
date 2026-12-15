@@ -1,5 +1,5 @@
 from django.db.models import Q
-
+from .services import normalize_phone_number
 from .models import Customer
 
 
@@ -42,15 +42,16 @@ def list_customers(
     )
 
 
-def get_customer_by_phone(
-    phone_number,
-):
+def get_customer_by_phone(phone_number):
+    try:
+        normalized = normalize_phone_number(phone_number)
+    except Exception:
+        normalized = phone_number
+
     return (
         Customer.objects
         .select_related("agent")
         .prefetch_related("documents")
-        .filter(
-            phone_number=phone_number,
-        )
+        .filter(phone_number=normalized)
         .first()
     )

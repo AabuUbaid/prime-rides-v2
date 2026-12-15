@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { useParams } from "react-router-dom";
+import { Link, useParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../../context/AuthContext";
 import {
@@ -535,6 +535,162 @@ function CarDetails() {
           </div>
         </div>
       </div>
+      {car.status === "sold" && car.sale_details && (
+        <section className="overflow-hidden rounded-2xl border border-emerald-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-emerald-100 bg-emerald-50/70 px-5 py-4">
+            <div>
+              <div className="flex items-center gap-2">
+                <span className="inline-flex rounded-full bg-emerald-600 px-2.5 py-0.5 text-[10px] font-bold uppercase tracking-wider text-white">
+                  Sold
+                </span>
+                <h2 className="text-base font-bold text-slate-900">
+                  Sale Details
+                </h2>
+              </div>
+              {car.sale_details.sold_at && (
+                <p className="mt-1 text-xs text-slate-500">
+                  Sold on{" "}
+                  {new Date(car.sale_details.sold_at).toLocaleDateString(
+                    "en-AE",
+                    { year: "numeric", month: "short", day: "2-digit" },
+                  )}
+                </p>
+              )}
+            </div>
+
+            {car.sale_details.has_deal_record && (
+              <div className="flex flex-wrap gap-2">
+                {car.sale_details.customer_id && (
+                  <Link
+                    to={`/customers/${car.sale_details.customer_id}`}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    View Customer
+                  </Link>
+                )}
+
+                {car.sale_details.quote_id && (
+                  <Link
+                    to={`/deals/${car.sale_details.quote_id}`}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Open Quote ({car.sale_details.quote_number})
+                  </Link>
+                )}
+
+                {canManageVehicle && car.sale_details.bank_loan?.id && (
+                  <Link
+                    to={`/finance/bank-loans/${car.sale_details.bank_loan.id}`}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Bank Loan
+                  </Link>
+                )}
+
+                {canManageVehicle && car.sale_details.cash_deal?.id && (
+                  <Link
+                    to={`/finance/cash-deals/${car.sale_details.cash_deal.id}`}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Cash Deal
+                  </Link>
+                )}
+
+                {car.sale_details.progression_id && (
+                  <Link
+                    to={`/progression/${car.sale_details.progression_id}`}
+                    className="rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-slate-700 hover:bg-slate-50"
+                  >
+                    Progression
+                  </Link>
+                )}
+              </div>
+            )}
+          </div>
+
+          {!car.sale_details.has_deal_record ? (
+            <div className="p-5 text-sm text-slate-500">
+              This vehicle was marked as Sold manually without a linked Quote or
+              Deal record.
+            </div>
+          ) : (
+            <div className="grid gap-4 p-5 sm:grid-cols-2 lg:grid-cols-4">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                  Sold To (Customer)
+                </div>
+                <div className="mt-1 text-sm font-semibold text-slate-900">
+                  {car.sale_details.customer_name || "-"}
+                </div>
+                <div className="text-xs text-slate-500">
+                  {car.sale_details.customer_mobile || "-"}
+                </div>
+              </div>
+
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                  Payment Method
+                </div>
+                <div className="mt-1 text-sm font-semibold text-slate-900">
+                  {car.sale_details.payment_method || "-"}
+                </div>
+                {car.sale_details.bank_loan?.bank_name && (
+                  <div className="text-xs text-slate-500">
+                    Bank: {car.sale_details.bank_loan.bank_name}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                  Selling Price
+                </div>
+                <div className="mt-1 font-mono text-sm font-bold text-slate-900">
+                  {car.sale_details.selling_price !== null &&
+                    car.sale_details.selling_price !== undefined
+                    ? `AED ${Number(
+                      car.sale_details.selling_price,
+                    ).toLocaleString("en-AE", {
+                      minimumFractionDigits: 2,
+                      maximumFractionDigits: 2,
+                    })}`
+                    : "-"}
+                </div>
+                {car.sale_details.bank_loan?.approved_finance && (
+                  <div className="text-xs text-slate-500">
+                    Approved Finance: AED{" "}
+                    {Number(
+                      car.sale_details.bank_loan.approved_finance,
+                    ).toLocaleString("en-AE")}
+                  </div>
+                )}
+                {car.sale_details.cash_deal && (
+                  <div className="text-xs text-slate-500">
+                    Paid: AED{" "}
+                    {Number(
+                      car.sale_details.cash_deal.advance_amount || 0,
+                    ).toLocaleString("en-AE")}
+                  </div>
+                )}
+              </div>
+
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                  Sold By (Salesperson)
+                </div>
+                <div className="mt-1 text-sm font-semibold text-slate-900">
+                  {car.sale_details.salesperson_name || "-"}
+                </div>
+                {car.sale_details.registration_emirate && (
+                  <div className="text-xs text-slate-500">
+                    Emirate: {car.sale_details.registration_emirate}
+                  </div>
+                )}
+              </div>
+            </div>
+          )}
+        </section>
+      )}
       <table className="w-full overflow-hidden rounded-2xl border border-slate-200 bg-white text-sm shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
         <tbody>
           <tr className="border-b border-slate-100 last:border-b-0">

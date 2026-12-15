@@ -14,6 +14,22 @@ export const createInsurance = (quoteId) =>
     method: "POST",
   });
 
+export const createStandaloneInsurance = (payload) =>
+  apiClient("/insurance/standalone/", {
+    method: "POST",
+    body: JSON.stringify(payload),
+  });
+
+export const bulkImportInsurances = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return apiClient("/insurance/import/", {
+    method: "POST",
+    body: formData,
+  });
+};
+
 export const updateInsuranceStatus = (id, payload) =>
   apiClient(`/insurance/${id}/status/`, {
     method: "PATCH",

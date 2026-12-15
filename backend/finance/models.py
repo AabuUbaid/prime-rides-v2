@@ -445,6 +445,7 @@ class EmiSequence(models.Model):
 
 class EmiSheet(models.Model):
     class Status(models.TextChoices):
+        DRAFT = "draft", "Draft"
         ACTIVE = "active", "Active"
         CANCELLED = "cancelled", "Cancelled"
 

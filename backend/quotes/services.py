@@ -269,6 +269,11 @@ def validate_quote_source(
             raise ValidationError(
                 "A car cannot be supplied for a saved EMI quote."
             )
+            
+        if emi_sheet.status == "draft":
+            raise ValidationError(
+                "A Draft EMI sheet must be finalized before creating a Quote."
+            )
 
         return
 
@@ -574,7 +579,7 @@ def create_quote(
     customer=customer,
 
     customer_name=customer_name,
-    customer_mobile=customer_mobile,
+    customer_mobile=customer.phone_number,
 
     salesperson=salesperson,
 

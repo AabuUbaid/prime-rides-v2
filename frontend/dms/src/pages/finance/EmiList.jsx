@@ -222,6 +222,7 @@ function EmiList() {
               >
                 <option value="">All Statuses</option>
                 <option value="active">Active</option>
+                <option value="draft">Draft</option>
                 <option value="cancelled">Cancelled</option>
               </select>
             </div>
@@ -402,11 +403,13 @@ function EmiList() {
 
                         <td className="whitespace-nowrap px-4 py-4 text-sm">
                           <span
-                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${emi.status === "active"
-                              ? "border-emerald-200 bg-emerald-50 text-emerald-700"
-                              : emi.status === "cancelled"
-                                ? "border-slate-200 bg-slate-100 text-slate-600"
-                                : "bg-gray-100 text-gray-700"
+                            className={`inline-flex rounded-full border px-2.5 py-1 text-[10px] font-bold uppercase tracking-wide ${emi.status === "draft"
+                                ? "border-purple-200 bg-purple-50 text-purple-700"
+                                : emi.status === "active"
+                                  ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                                  : emi.status === "cancelled"
+                                    ? "border-slate-200 bg-slate-100 text-slate-600"
+                                    : "bg-gray-100 text-gray-700"
                               }`}
                           >
                             {getStatusLabel(emi.status)}

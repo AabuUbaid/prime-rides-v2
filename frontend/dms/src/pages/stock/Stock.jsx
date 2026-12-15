@@ -137,6 +137,7 @@ function Stock() {
     reserved: 0,
     sold: 0,
     upcoming: 0,
+    in_house: 0,
   });
 
   const [selectedCars, setSelectedCars] = useState([]);
@@ -195,6 +196,7 @@ function Stock() {
     Number(inventorySummary.total_vehicles || 0) -
     Number(inventorySummary.sold || 0) -
     Number(inventorySummary.in_service || 0) -
+    Number(inventorySummary.in_house || 0) -
     Number(inventorySummary.upcoming || 0)
   );
   useEffect(() => {

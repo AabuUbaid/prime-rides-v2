@@ -1,33 +1,41 @@
+import re
+import phonenumbers
+from phonenumbers import NumberParseException
+
 from django.db import transaction
 from rest_framework.exceptions import ValidationError
 
 from .models import Customer, CustomerDocument
 
 
-def normalize_phone_number(
-    phone_number,
-):
-    phone_number = (
-        phone_number or ""
-    ).strip()
+def normalize_phone_number(phone_number):
+    raw = (phone_number or "").strip()
 
-    if not phone_number:
+    if not raw:
         raise ValidationError(
-            {
-                "phone_number": (
-                    "Phone number is required."
-                )
-            }
+            {"phone_number": "Phone number is required."}
         )
 
-    return (
-        phone_number
-        .replace(" ", "")
-        .replace("-", "")
-        .replace("(", "")
-        .replace(")", "")
-    )
+    cleaned = re.sub(r"[\s\-\(\)\.]", "", raw)
 
+    # Convert international prefix '00' to '+'
+    if cleaned.startswith("00"):
+        cleaned = "+" + cleaned[2:]
+
+    # Handle UAE numbers typed without '+' (e.g., 971588743776)
+    if cleaned.startswith("971") and cleaned[3:].isdigit() and len(cleaned) in (11, 12):
+        cleaned = "+" + cleaned
+
+    try:
+        # Default region "AE" handles local UAE numbers (05..., 5..., 04...)
+        # while any "+" number is parsed using its actual country code
+        parsed = phonenumbers.parse(cleaned, "AE")
+        if phonenumbers.is_possible_number(parsed):
+            return f"+{parsed.country_code} {parsed.national_number}"
+    except NumberParseException:
+        pass
+
+    return cleaned
 
 def validate_customer_name(
     customer_name,

@@ -187,8 +187,8 @@ export default function InsuranceDetail() {
   }
 
   async function handleRenewalApproval() {
-    if (!renewalPolicyNumber || !renewalExpiryDate) {
-      toast.error(getApiErrorMessage(err, "Unable to approve renewal."));
+    if (!renewalPolicyNumber.trim() || !renewalExpiryDate) {
+      toast.error("New policy number and expiry date are required.");
       return;
     }
 
@@ -275,6 +275,17 @@ export default function InsuranceDetail() {
 
           <div className="mt-2 flex flex-wrap gap-2">
             <span
+              className={`rounded-full px-3 py-1 text-xs font-semibold ${insurance.source_type === "external"
+                ? "bg-purple-100 text-purple-700"
+                : "bg-slate-100 text-slate-700"
+                }`}
+            >
+              {insurance.source_type === "external"
+                ? "External"
+                : "Vehicle Purchase"}
+            </span>
+
+            <span
               className={`rounded-full px-3 py-1 text-xs font-semibold ${getStatusClass(
                 insurance.application_status,
               )}`}
@@ -295,7 +306,7 @@ export default function InsuranceDetail() {
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {insurance.application_status === "approved" && (
+          {insurance.quote && insurance.application_status === "approved" && (
             <button
               type="button"
               onClick={() =>
@@ -307,7 +318,7 @@ export default function InsuranceDetail() {
             </button>
           )}
 
-          {insurance.application_status === "approved" && (
+          {insurance.quote && insurance.application_status === "approved" && (
             <button
               type="button"
               onClick={() =>
@@ -321,13 +332,25 @@ export default function InsuranceDetail() {
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={() => navigate(`/deals/${insurance.quote}`)}
-            className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
-          >
-            Open Quote
-          </button>
+          {insurance.quote && (
+            <button
+              type="button"
+              onClick={() => navigate(`/deals/${insurance.quote}`)}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Open Quote
+            </button>
+          )}
+
+          {insurance.customer && (
+            <button
+              type="button"
+              onClick={() => navigate(`/customers/${insurance.customer}`)}
+              className="rounded-lg border border-gray-300 px-4 py-2 text-sm font-medium text-gray-700 hover:bg-gray-50"
+            >
+              Open Customer
+            </button>
+          )}
         </div>
       </div>
 
@@ -353,7 +376,7 @@ export default function InsuranceDetail() {
             label="Days Remaining"
             value={
               insurance.days_remaining !== null &&
-              insurance.days_remaining !== undefined
+                insurance.days_remaining !== undefined
                 ? insurance.days_remaining
                 : "-"
             }
@@ -369,7 +392,7 @@ export default function InsuranceDetail() {
           <DetailRow label="Remark" value={insurance.remark} />
         </Section>
 
-        {insurance.application_status !== "APPROVED" && (
+        {insurance.application_status !== "approved" && (
           <Section title="Application Workflow">
             {canMoveToDocuments && (
               <div className="py-4">
@@ -557,7 +580,7 @@ export default function InsuranceDetail() {
 
         <Section title="Policy History">
           {Array.isArray(insurance.policy_cycles) &&
-          insurance.policy_cycles.length > 0 ? (
+            insurance.policy_cycles.length > 0 ? (
             <div className="divide-y divide-gray-100">
               {insurance.policy_cycles.map((cycle) => (
                 <div key={cycle.id} className="py-4">

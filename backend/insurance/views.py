@@ -11,10 +11,15 @@ from accounts.permissions import IsMasterOrAdmin
 from quotes.models import Quote
 
 from .models import Insurance
-from .serializers import InsuranceSerializer
+from .serializers import (
+    InsuranceSerializer,
+    StandaloneInsuranceCreateSerializer,
+)
 from .services import (
     approve_new_insurance,
+    bulk_import_insurances,
     create_insurance,
+    create_standalone_insurance,
     start_insurance_renewal,
     update_insurance_remark,
     update_insurance_renewal_status,
@@ -369,3 +374,83 @@ class InsuranceRenewalApproveAPIView(APIView):
                 },
                 status=status.HTTP_400_BAD_REQUEST,
             )
+            
+            
+class StandaloneInsuranceCreateAPIView(APIView):
+    permission_classes = [IsMasterOrAdmin]
+
+    def post(self, request):
+        serializer = StandaloneInsuranceCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+
+        try:
+            insurance = create_standalone_insurance(
+                user=request.user,
+                **serializer.validated_data,
+            )
+        except DjangoValidationError as exc:
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        exc.messages[0]
+                        if getattr(exc, "messages", None)
+                        else str(exc)
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "success": True,
+                "message": "Standalone Insurance record created successfully.",
+                "data": InsuranceSerializer(insurance).data,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class InsuranceBulkImportAPIView(APIView):
+    permission_classes = [IsMasterOrAdmin]
+
+    def post(self, request):
+        uploaded_file = request.FILES.get("file")
+        if not uploaded_file:
+            return Response(
+                {
+                    "success": False,
+                    "message": "Please upload a CSV or Excel (.xlsx) file.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        try:
+            result = bulk_import_insurances(
+                uploaded_file=uploaded_file,
+                user=request.user,
+            )
+        except DjangoValidationError as exc:
+            return Response(
+                {
+                    "success": False,
+                    "message": (
+                        exc.messages[0]
+                        if getattr(exc, "messages", None)
+                        else str(exc)
+                    ),
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        return Response(
+            {
+                "success": True,
+                "message": (
+                    f"Imported {result['created_count']} of "
+                    f"{result['total_rows']} insurance records."
+                ),
+                "data": result,
+            },
+            status=status.HTTP_200_OK,
+        )

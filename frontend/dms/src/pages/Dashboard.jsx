@@ -1,57 +1,43 @@
 import { useEffect, useMemo, useState } from "react";
-
 import { Link } from "react-router-dom";
-
 import {
   ArrowRight,
   ArrowUpRight,
+  Calendar,
   Car,
   CheckCircle2,
+  ChevronDown,
   ChevronRight,
-  CircleDollarSign,
   Clock3,
-  Gauge,
   Package,
   Receipt,
   ShieldCheck,
-  Sparkles,
   TrendingUp,
   Users,
   WalletCards,
-  Wrench,
 } from "lucide-react";
 
 import KPICard from "../components/ui/KPICard";
-
 import { useAuth } from "../context/AuthContext";
-
 import { getCars } from "../api/inventory";
-
 import { getQuotes } from "../api/quotes";
-
 import { getCashReceipts } from "../api/cashReceipts";
-
 import { getEmiEstimates } from "../api/finance";
-
 import { getProgressions } from "../api/progression";
-
 import { getStaff } from "../api/staff";
-
+import { getCashReceiptsReport, getSalesReport } from "../api/reports";
+import { resolveBackendUrl } from "../api/url";
 import { formatAED } from "../utils/formatters";
 
 /* =========================================================
-
    HELPERS
-
-\========================================================= */
+========================================================= */
 
 function getArray(response) {
   const body = response?.data ?? response;
 
   if (Array.isArray(body)) return body;
-
   if (Array.isArray(body?.results)) return body.results;
-
   if (Array.isArray(body?.data)) return body.data;
 
   return [];
@@ -59,7 +45,6 @@ function getArray(response) {
 
 function numberValue(value) {
   const number = Number(value);
-
   return Number.isFinite(number) ? number : 0;
 }
 
@@ -71,23 +56,16 @@ function formatDate(value) {
   if (!value) return "-";
 
   const date = new Date(value);
-
-  if (Number.isNaN(date.getTime())) {
-    return "-";
-  }
+  if (Number.isNaN(date.getTime())) return "-";
 
   return new Intl.DateTimeFormat("en-AE", {
     day: "2-digit",
-
     month: "short",
   }).format(date);
 }
 
 function normalizeStatus(value) {
-  return String(value || "")
-    .trim()
-
-    .toLowerCase();
+  return String(value || "").trim().toLowerCase();
 }
 
 function statusLabel(value) {
@@ -95,20 +73,13 @@ function statusLabel(value) {
 
   return String(value)
     .replaceAll("_", " ")
-
     .replace(/\b\w/g, (character) => character.toUpperCase());
 }
 
 function getVehicleName(vehicle) {
   return (
-    [
-      vehicle?.make || vehicle?.vehicle_make,
-
-      vehicle?.model || vehicle?.vehicle_model,
-    ]
-
+    [vehicle?.make || vehicle?.vehicle_make, vehicle?.model || vehicle?.vehicle_model]
       .filter(Boolean)
-
       .join(" ") || "Unknown Vehicle"
   );
 }
@@ -128,12 +99,12 @@ function getVehicleVin(vehicle) {
 }
 
 function getVehicleMileage(vehicle) {
-  return (
-    vehicle?.mileage ?? vehicle?.vehicle_mileage ?? vehicle?.odometer ?? null
-  );
+  return vehicle?.mileage ?? vehicle?.vehicle_mileage ?? vehicle?.odometer ?? null;
 }
 
 function getVehicleImage(vehicle) {
+  let rawPath = null;
+
   const directImage =
     vehicle?.primary_image ||
     vehicle?.image_url ||
@@ -143,42 +114,41 @@ function getVehicleImage(vehicle) {
     vehicle?.cover_image;
 
   if (typeof directImage === "string") {
-    return directImage;
-  }
+    rawPath = directImage;
+  } else if (directImage?.url) {
+    rawPath = directImage.url;
+  } else if (directImage?.image) {
+    rawPath = directImage.image;
+  } else {
+    const images =
+      vehicle?.images ||
+      vehicle?.photos ||
+      vehicle?.media ||
+      vehicle?.vehicle_images ||
+      [];
 
-  if (directImage?.url) {
-    return directImage.url;
-  }
-
-  if (directImage?.image) {
-    return directImage.image;
-  }
-
-  const images =
-    vehicle?.images ||
-    vehicle?.photos ||
-    vehicle?.media ||
-    vehicle?.vehicle_images ||
-    [];
-
-  if (Array.isArray(images) && images.length > 0) {
-    const first = images[0];
-
-    if (typeof first === "string") {
-      return first;
+    if (Array.isArray(images) && images.length > 0) {
+      const cover = images.find((img) => img?.is_cover) || images[0];
+      if (typeof cover === "string") {
+        rawPath = cover;
+      } else {
+        rawPath =
+          cover?.url ||
+          cover?.image_url ||
+          cover?.image ||
+          cover?.file ||
+          cover?.src ||
+          null;
+      }
     }
-
-    return (
-      first?.url ||
-      first?.image_url ||
-      first?.image ||
-      first?.file ||
-      first?.src ||
-      null
-    );
   }
 
-  return null;
+  if (!rawPath) return null;
+  if (rawPath.startsWith("http://") || rawPath.startsWith("https://")) {
+    return rawPath;
+  }
+
+  return resolveBackendUrl(rawPath);
 }
 
 function getQuoteDate(quote) {
@@ -194,9 +164,9 @@ function getQuoteDate(quote) {
 function getQuoteAmount(quote) {
   return numberValue(
     quote?.price ??
-      quote?.emi_vehicle_price ??
-      quote?.emi_total_payable ??
-      quote?.total_amount,
+    quote?.emi_vehicle_price ??
+    quote?.emi_total_payable ??
+    quote?.total_amount,
   );
 }
 
@@ -229,26 +199,54 @@ function getMonthKey(value) {
   if (!value) return null;
 
   const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return null;
 
-  if (Number.isNaN(date.getTime())) {
-    return null;
-  }
-
-  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(
-    2,
-
-    "0",
-  )}`;
+  return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}`;
 }
 
 function getCurrentMonthKey() {
   const today = new Date();
+  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}`;
+}
 
-  return `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
-    2,
+function buildMonthOptions(count = 12) {
+  const options = [];
+  const now = new Date();
 
-    "0",
-  )}`;
+  for (let i = 0; i < count; i += 1) {
+    const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
+    const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+    const label = new Intl.DateTimeFormat("en-AE", {
+      month: "long",
+      year: "numeric",
+    }).format(d);
+
+    options.push({ key, label });
+  }
+
+  options.push({ key: "all", label: "All Time" });
+  return options;
+}
+
+function getDateRangeForMonthKey(monthKey) {
+  if (monthKey === "all") {
+    const today = new Date();
+    const to = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+      2,
+      "0",
+    )}-${String(today.getDate()).padStart(2, "0")}`;
+    return { date_from: "2020-01-01", date_to: to };
+  }
+
+  const [yearStr, monthStr] = monthKey.split("-");
+  const year = Number(yearStr);
+  const month = Number(monthStr);
+  const lastDay = new Date(year, month, 0).getDate();
+
+  return {
+    date_from: `${year}-${String(month).padStart(2, "0")}-01`,
+    date_to: `${year}-${String(month).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`,
+  };
 }
 
 function getProgressionDate(item) {
@@ -281,54 +279,15 @@ function getProgressionStage(item) {
 function getProgressionPayment(item) {
   const source = normalizeStatus(
     item?.source_type ||
-      item?.payment_method ||
-      item?.quote?.payment_method ||
-      "",
+    item?.payment_method ||
+    item?.quote?.payment_method ||
+    "",
   );
 
   if (source === "finance") return "Finance";
-
   if (source === "cash") return "Cash";
 
   return statusLabel(source) || "-";
-}
-
-function getSalespersonId(quote) {
-  return (
-    quote?.salesperson_id ||
-    quote?.salesperson?.id ||
-    quote?.salesperson ||
-    null
-  );
-}
-
-function getSalespersonName(quote) {
-  return (
-    quote?.salesperson_name ||
-    quote?.salesperson?.name ||
-    quote?.salesperson?.full_name ||
-    quote?.salesperson?.username ||
-    "Sales Staff"
-  );
-}
-
-function getStaffId(staff) {
-  return (
-    staff?.id || staff?.staff_id || staff?.user_id || staff?.user?.id || null
-  );
-}
-
-function getStaffName(staff) {
-  return (
-    staff?.name ||
-    staff?.full_name ||
-    staff?.user_name ||
-    staff?.username ||
-    staff?.user?.name ||
-    staff?.user?.full_name ||
-    staff?.user?.username ||
-    "Staff Member"
-  );
 }
 
 function getInitials(name) {
@@ -336,21 +295,15 @@ function getInitials(name) {
 
   return String(name)
     .split(" ")
-
     .filter(Boolean)
-
     .slice(0, 2)
-
     .map((part) => part.charAt(0).toUpperCase())
-
     .join("");
 }
 
 /* =========================================================
-
    SMALL COMPONENTS
-
-\========================================================= */
+========================================================= */
 
 function SectionHeading({ eyebrow, title, description, href, action }) {
   return (
@@ -377,7 +330,6 @@ function SectionHeading({ eyebrow, title, description, href, action }) {
           className="group inline-flex shrink-0 items-center gap-1 text-xs font-bold text-slate-500 transition hover:text-slate-950"
         >
           {action || "View All"}
-
           <ArrowRight className="h-3.5 w-3.5 transition group-hover:translate-x-0.5" />
         </Link>
       )}
@@ -389,9 +341,7 @@ function EmptyState({ icon: Icon = Package, title, description }) {
   return (
     <div className="rounded-2xl border border-dashed border-slate-200 bg-slate-50/70 px-6 py-10 text-center">
       <Icon className="mx-auto h-8 w-8 text-slate-300" />
-
       <p className="mt-3 text-sm font-semibold text-slate-600">{title}</p>
-
       <p className="mt-1 text-xs text-slate-400">{description}</p>
     </div>
   );
@@ -405,79 +355,72 @@ function ProgressBar({ value, max }) {
     <div className="h-1.5 overflow-hidden rounded-full bg-slate-100">
       <div
         className="h-full rounded-full bg-slate-900 transition-all duration-700"
-        style={{
-          width: `${percentage}%`,
-        }}
+        style={{ width: `${percentage}%` }}
       />
     </div>
   );
 }
 
 /* =========================================================
-
    DASHBOARD
-
-\========================================================= */
+========================================================= */
 
 export default function Dashboard() {
   const { user } = useAuth();
   const isMaster = user?.role === "MASTER";
+  const isMasterOrAdmin = user?.role === "MASTER" || user?.role === "ADMIN";
+
+  const monthOptions = useMemo(() => buildMonthOptions(12), []);
+  const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthKey());
 
   const [loading, setLoading] = useState(true);
+  const [periodLoading, setPeriodLoading] = useState(false);
 
   const [cars, setCars] = useState([]);
-
   const [quotes, setQuotes] = useState([]);
-
   const [receipts, setReceipts] = useState([]);
-
   const [emiEstimates, setEmiEstimates] = useState([]);
-
   const [progressions, setProgressions] = useState([]);
-
   const [staff, setStaff] = useState([]);
+
+  const [salesReport, setSalesReport] = useState(null);
+  const [receiptReport, setReceiptReport] = useState(null);
 
   const [errors, setErrors] = useState([]);
 
+  const selectedMonthLabel =
+    monthOptions.find((opt) => opt.key === selectedMonth)?.label ||
+    selectedMonth;
+
   /* =======================================================
+     PAGINATED LOADERS
+  ======================================================= */
 
-     LOAD DATA
-
-  \======================================================= */
-
-  async function loadAllInventory() {
+  async function loadAllPages(fetcher) {
     const pageSize = 100;
-
-    const firstResponse = await getCars({
-      page: 1,
-      page_size: pageSize,
-    });
-
-    const firstCars = getArray(firstResponse);
+    const firstResponse = await fetcher({ page: 1, page_size: pageSize });
+    const firstItems = getArray(firstResponse);
 
     const total = Number(
       firstResponse?.pagination?.count ??
-        firstResponse?.data?.pagination?.count ??
-        firstCars.length,
+      firstResponse?.data?.pagination?.count ??
+      firstItems.length,
     );
 
-    const allCars = [...firstCars];
-
-    const totalPages = Math.ceil(total / pageSize);
+    const allItems = [...firstItems];
+    const totalPages = Math.min(Math.ceil(total / pageSize), 20);
 
     for (let page = 2; page <= totalPages; page += 1) {
-      const response = await getCars({
-        page,
-        page_size: pageSize,
-      });
-
-      const pageCars = getArray(response);
-
-      allCars.push(...pageCars);
+      const response = await fetcher({ page, page_size: pageSize });
+      allItems.push(...getArray(response));
     }
 
-    return allCars;
+    return allItems;
   }
+
+  /* =======================================================
+     INITIAL LOAD
+  ======================================================= */
 
   useEffect(() => {
     let active = true;
@@ -485,32 +428,18 @@ export default function Dashboard() {
     async function loadDashboard() {
       setLoading(true);
 
-      const results = await Promise.allSettled([
-        loadAllInventory(),
-        getQuotes({
-          status: "all",
+      const tasks = [
+        loadAllPages((params) => getCars(params)),
+        loadAllPages((params) => getQuotes({ status: "all", ...params })),
+        isMasterOrAdmin
+          ? loadAllPages((params) => getCashReceipts(params))
+          : Promise.resolve([]),
+        loadAllPages((params) => getEmiEstimates(params)),
+        loadAllPages((params) => getProgressions("", params)),
+        isMasterOrAdmin ? getStaff() : Promise.resolve([]),
+      ];
 
-          page: 1,
-
-          page_size: 1000,
-        }),
-
-        getCashReceipts({
-          page: 1,
-
-          page_size: 1000,
-        }),
-
-        getEmiEstimates({
-          page: 1,
-
-          page_size: 1000,
-        }),
-
-        getProgressions(),
-
-        getStaff(),
-      ]);
+      const results = await Promise.allSettled(tasks);
 
       if (!active) return;
 
@@ -524,34 +453,30 @@ export default function Dashboard() {
       }
 
       if (results[1].status === "fulfilled") {
-        setQuotes(getArray(results[1].value));
+        setQuotes(results[1].value);
       } else {
         setQuotes([]);
-
         failed.push("Sales");
       }
 
       if (results[2].status === "fulfilled") {
-        setReceipts(getArray(results[2].value));
+        setReceipts(results[2].value);
       } else {
         setReceipts([]);
-
-        failed.push("Receipts");
+        if (isMasterOrAdmin) failed.push("Receipts");
       }
 
       if (results[3].status === "fulfilled") {
-        setEmiEstimates(getArray(results[3].value));
+        setEmiEstimates(results[3].value);
       } else {
         setEmiEstimates([]);
-
         failed.push("EMI");
       }
 
       if (results[4].status === "fulfilled") {
-        setProgressions(getArray(results[4].value));
+        setProgressions(results[4].value);
       } else {
         setProgressions([]);
-
         failed.push("Progression");
       }
 
@@ -559,12 +484,10 @@ export default function Dashboard() {
         setStaff(getArray(results[5].value));
       } else {
         setStaff([]);
-
-        failed.push("Staff");
+        if (isMasterOrAdmin) failed.push("Staff");
       }
 
       setErrors(failed);
-
       setLoading(false);
     }
 
@@ -573,87 +496,85 @@ export default function Dashboard() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [isMasterOrAdmin]);
 
   /* =======================================================
+     PERIOD REPORT LOAD (AUTHORITATIVE BACKEND AGGREGATION)
+  ======================================================= */
 
+  useEffect(() => {
+    let active = true;
+
+    async function loadPeriodReports() {
+      setPeriodLoading(true);
+      const { date_from, date_to } = getDateRangeForMonthKey(selectedMonth);
+
+      const [salesRes, receiptRes] = await Promise.allSettled([
+        getSalesReport({ date_from, date_to }),
+        getCashReceiptsReport({ date_from, date_to }),
+      ]);
+
+      if (!active) return;
+
+      if (salesRes.status === "fulfilled") {
+        setSalesReport(salesRes.value?.data ?? salesRes.value ?? null);
+      } else {
+        setSalesReport(null);
+      }
+
+      if (receiptRes.status === "fulfilled") {
+        setReceiptReport(receiptRes.value?.data ?? receiptRes.value ?? null);
+      } else {
+        setReceiptReport(null);
+      }
+
+      setPeriodLoading(false);
+    }
+
+    loadPeriodReports();
+
+    return () => {
+      active = false;
+    };
+  }, [selectedMonth]);
+
+  /* =======================================================
      INVENTORY
-
-  \======================================================= */
+  ======================================================= */
 
   const inventoryStats = useMemo(() => {
     const stats = {
       total: cars.length,
-
       available: 0,
-
       reserved: 0,
-
       booked: 0,
-
       sold: 0,
-
       upcoming: 0,
-
       inHouse: 0,
-
       inService: 0,
-
       highlighted: 0,
-
       inventoryValue: 0,
-
       purchaseCost: 0,
     };
 
     cars.forEach((car) => {
       const status = normalizeStatus(car?.status);
 
-      if (status === "available") {
-        stats.available += 1;
-      }
-
-      if (status === "reserved") {
-        stats.reserved += 1;
-      }
-
-      if (status === "booked") {
-        stats.booked += 1;
-      }
-
-      if (status === "sold") {
-        stats.sold += 1;
-      }
-
-      if (status === "upcoming") {
-        stats.upcoming += 1;
-      }
-
-      if (status === "in_house") {
-        stats.inHouse += 1;
-      }
-
-      if (status === "in_service") {
-        stats.inService += 1;
-      }
-
-      if (car?.highlight_public === true) {
-        stats.highlighted += 1;
-      }
+      if (status === "available") stats.available += 1;
+      if (status === "reserved") stats.reserved += 1;
+      if (status === "booked") stats.booked += 1;
+      if (status === "sold") stats.sold += 1;
+      if (status === "upcoming") stats.upcoming += 1;
+      if (status === "in_house") stats.inHouse += 1;
+      if (status === "in_service") stats.inService += 1;
+      if (car?.highlight_public === true) stats.highlighted += 1;
 
       stats.inventoryValue += numberValue(car?.asking_price);
-
       stats.purchaseCost += numberValue(car?.purchase_cost);
     });
 
     return stats;
   }, [cars]);
-
-  /* =======================================================
-
-     INVENTORY DONUT
-
-  \======================================================= */
 
   const inventoryGradient = useMemo(() => {
     if (inventoryStats.total <= 0) {
@@ -661,60 +582,22 @@ export default function Dashboard() {
     }
 
     const parts = [
-      {
-        value: inventoryStats.available,
-
-        color: "#10b981",
-      },
-
-      {
-        value: inventoryStats.reserved,
-
-        color: "#f59e0b",
-      },
-
-      {
-        value: inventoryStats.booked,
-
-        color: "#3b82f6",
-      },
-
-      {
-        value: inventoryStats.sold,
-
-        color: "#ef4444",
-      },
-
-      {
-        value: inventoryStats.inService,
-
-        color: "#8b5cf6",
-      },
-
-      {
-        value: inventoryStats.inHouse,
-
-        color: "#06b6d4",
-      },
-
-      {
-        value: inventoryStats.upcoming,
-
-        color: "#64748b",
-      },
+      { value: inventoryStats.available, color: "#10b981" },
+      { value: inventoryStats.reserved, color: "#f59e0b" },
+      { value: inventoryStats.booked, color: "#3b82f6" },
+      { value: inventoryStats.sold, color: "#ef4444" },
+      { value: inventoryStats.inService, color: "#8b5cf6" },
+      { value: inventoryStats.inHouse, color: "#06b6d4" },
+      { value: inventoryStats.upcoming, color: "#64748b" },
     ];
 
     let current = 0;
-
     const segments = [];
 
     parts.forEach((part) => {
       if (part.value <= 0) return;
-
       const degrees = (part.value / inventoryStats.total) * 360;
-
       segments.push(`${part.color} ${current}deg ${current + degrees}deg`);
-
       current += degrees;
     });
 
@@ -726,155 +609,162 @@ export default function Dashboard() {
   }, [inventoryStats]);
 
   /* =======================================================
-
      LATEST AVAILABLE VEHICLES
-
-  \======================================================= */
+  ======================================================= */
 
   const latestVehicles = useMemo(() => {
     return [...cars]
-
       .filter((vehicle) => normalizeStatus(vehicle?.status) === "available")
-
       .sort(
         (a, b) =>
           new Date(b?.created_at || b?.updated_at || 0) -
           new Date(a?.created_at || a?.updated_at || 0),
       )
-
       .slice(0, 12);
   }, [cars]);
 
   /* =======================================================
+     SELECTED PERIOD METRICS
+  ======================================================= */
 
-     CURRENT MONTH
+  const matchesSelectedPeriod = (dateValue) => {
+    if (selectedMonth === "all") return true;
+    return getMonthKey(dateValue) === selectedMonth;
+  };
 
-  \======================================================= */
+  // Sales: prefer authoritative backend salesReport
+  const periodSalesCount = salesReport?.summary
+    ? numberValue(salesReport.summary.total_sales)
+    : progressions.filter(
+      (p) =>
+        normalizeStatus(p?.status) === "completed" &&
+        matchesSelectedPeriod(p?.completed_at || p?.updated_at || p?.created_at),
+    ).length;
 
-  const currentMonthKey = getCurrentMonthKey();
+  const periodSalesValue = salesReport?.summary
+    ? numberValue(salesReport.summary.total_sales_value)
+    : progressions
+      .filter(
+        (p) =>
+          normalizeStatus(p?.status) === "completed" &&
+          matchesSelectedPeriod(p?.completed_at || p?.updated_at || p?.created_at),
+      )
+      .reduce((total, p) => total + numberValue(p?.selling_price), 0);
 
-  const currentMonthName = new Intl.DateTimeFormat("en-AE", {
-    month: "long",
-
-    year: "numeric",
-  }).format(new Date());
-
-  const currentMonthSales = progressions.filter(
-    (progression) =>
-      normalizeStatus(progression?.status) === "completed" &&
-      getMonthKey(
-        progression?.completed_at ||
-          progression?.updated_at ||
-          progression?.created_at,
-      ) === currentMonthKey,
+  // Open Deals (booked quotes in selected period)
+  const periodDeals = useMemo(
+    () =>
+      quotes.filter(
+        (quote) =>
+          normalizeStatus(quote?.status) === "booked" &&
+          matchesSelectedPeriod(getQuoteDate(quote)),
+      ),
+    [quotes, selectedMonth],
   );
 
-  const currentMonthDeals = quotes.filter(
-    (quote) =>
-      normalizeStatus(quote?.status) === "booked" &&
-      getMonthKey(getQuoteDate(quote)) === currentMonthKey,
+  const periodDealsValue = useMemo(
+    () => periodDeals.reduce((total, quote) => total + getQuoteAmount(quote), 0),
+    [periodDeals],
   );
 
-  const currentMonthReceipts = receipts.filter(
-    (receipt) =>
-      normalizeStatus(receipt?.direction) === "customer_payment" &&
-      receipt?.is_reversal !== true &&
-      normalizeStatus(receipt?.status) !== "reversed" &&
-      getMonthKey(getReceiptDate(receipt)) === currentMonthKey,
+  // Customer Receipts (exclude reversals AND reversed originals)
+  const validCustomerReceipts = useMemo(
+    () =>
+      receipts.filter(
+        (receipt) =>
+          normalizeStatus(receipt?.direction) === "customer_payment" &&
+          receipt?.is_reversal !== true &&
+          !receipt?.reversed_receipt_id &&
+          normalizeStatus(receipt?.status) !== "reversed",
+      ),
+    [receipts],
   );
 
-  const currentMonthEmi = emiEstimates.filter(
-    (emi) => getMonthKey(getEmiDate(emi)) === currentMonthKey,
+  const periodReceipts = useMemo(
+    () =>
+      validCustomerReceipts.filter((receipt) =>
+        matchesSelectedPeriod(getReceiptDate(receipt)),
+      ),
+    [validCustomerReceipts, selectedMonth],
   );
 
-  const currentMonthSalesValue = currentMonthSales.reduce(
-    (total, progression) => total + numberValue(progression?.selling_price),
-    0,
+  const reportCustomerPaymentRow = useMemo(() => {
+    const rows = Array.isArray(receiptReport?.by_direction)
+      ? receiptReport.by_direction
+      : [];
+    return rows.find((r) => normalizeStatus(r?.direction) === "customer_payment");
+  }, [receiptReport]);
+
+  const periodReceiptCount = isMasterOrAdmin
+    ? periodReceipts.length
+    : numberValue(reportCustomerPaymentRow?.count);
+
+  const periodReceiptValue = isMasterOrAdmin
+    ? periodReceipts.reduce((total, r) => total + getReceiptAmount(r), 0)
+    : numberValue(reportCustomerPaymentRow?.total_amount);
+
+  // EMI estimates in selected period
+  const periodEmi = useMemo(
+    () => emiEstimates.filter((emi) => matchesSelectedPeriod(getEmiDate(emi))),
+    [emiEstimates, selectedMonth],
   );
 
-  const currentMonthDealsValue = currentMonthDeals.reduce(
-    (total, quote) => total + getQuoteAmount(quote),
-
-    0,
-  );
-
-  const currentMonthReceiptValue = currentMonthReceipts.reduce(
-    (total, receipt) => total + getReceiptAmount(receipt),
-
-    0,
-  );
-
-  const currentMonthEmiValue = currentMonthEmi.reduce(
-    (total, emi) => total + getEmiAmount(emi),
-
-    0,
+  const periodEmiValue = useMemo(
+    () => periodEmi.reduce((total, emi) => total + getEmiAmount(emi), 0),
+    [periodEmi],
   );
 
   /* =======================================================
+     FINANCIAL OVERVIEW (ALL-TIME FOR MASTER)
+  ======================================================= */
 
-     FINANCIAL
+  const totalSalesValue = useMemo(
+    () =>
+      progressions
+        .filter((p) => normalizeStatus(p?.status) === "completed")
+        .reduce((total, p) => total + numberValue(p?.selling_price), 0),
+    [progressions],
+  );
 
-  \======================================================= */
+  const totalReceipts = useMemo(
+    () =>
+      validCustomerReceipts.reduce(
+        (total, receipt) => total + getReceiptAmount(receipt),
+        0,
+      ),
+    [validCustomerReceipts],
+  );
 
-  const totalSalesValue = progressions
-    .filter(
-      (progression) => normalizeStatus(progression?.status) === "completed",
-    )
-    .reduce(
-      (total, progression) => total + numberValue(progression?.selling_price),
-      0,
-    );
-
-  const totalReceipts = receipts
-
-    .filter(
-      (receipt) =>
-        normalizeStatus(receipt?.direction) === "customer_payment" &&
-        receipt?.is_reversal !== true &&
-        normalizeStatus(receipt?.status) !== "reversed",
-    )
-
-    .reduce((total, receipt) => total + getReceiptAmount(receipt), 0);
-
-  const totalEmi = emiEstimates.reduce(
-    (total, emi) => total + getEmiAmount(emi),
-
-    0,
+  const totalEmi = useMemo(
+    () => emiEstimates.reduce((total, emi) => total + getEmiAmount(emi), 0),
+    [emiEstimates],
   );
 
   const financialTotal = totalSalesValue + totalReceipts + totalEmi;
 
-  const financialSegments = [
-    {
-      label: "Sales",
-
-      value: totalSalesValue,
-
-      color: "#0f172a",
-
-      dot: "bg-slate-900",
-    },
-
-    {
-      label: "Customer Receipts",
-
-      value: totalReceipts,
-
-      color: "#10b981",
-
-      dot: "bg-emerald-500",
-    },
-
-    {
-      label: "EMI",
-
-      value: totalEmi,
-
-      color: "#3b82f6",
-
-      dot: "bg-blue-500",
-    },
-  ];
+  const financialSegments = useMemo(
+    () => [
+      {
+        label: "Sales",
+        value: totalSalesValue,
+        color: "#0f172a",
+        dot: "bg-slate-900",
+      },
+      {
+        label: "Customer Receipts",
+        value: totalReceipts,
+        color: "#10b981",
+        dot: "bg-emerald-500",
+      },
+      {
+        label: "EMI",
+        value: totalEmi,
+        color: "#3b82f6",
+        dot: "bg-blue-500",
+      },
+    ],
+    [totalSalesValue, totalReceipts, totalEmi],
+  );
 
   const financialGradient = useMemo(() => {
     if (financialTotal <= 0) {
@@ -882,18 +772,12 @@ export default function Dashboard() {
     }
 
     let current = 0;
-
     const segments = financialSegments
-
       .filter((item) => item.value > 0)
-
       .map((item) => {
         const degrees = (item.value / financialTotal) * 360;
-
         const result = `${item.color} ${current}deg ${current + degrees}deg`;
-
         current += degrees;
-
         return result;
       });
 
@@ -901,47 +785,34 @@ export default function Dashboard() {
   }, [financialTotal, financialSegments]);
 
   /* =======================================================
-
      PROGRESSION
-
-  \======================================================= */
+  ======================================================= */
 
   const ongoingProgressions = useMemo(() => {
     return progressions
-
       .filter((item) => {
         const status = normalizeStatus(item?.status);
-
         return status === "active" || status === "blocked";
       })
-
       .sort(
         (a, b) =>
           new Date(getProgressionDate(b)) - new Date(getProgressionDate(a)),
       )
-
       .slice(0, 5);
   }, [progressions]);
 
   const progressionStages = [
     "evaluation",
-
     "passing",
-
     "dubai_passing",
-
     "registration_passing",
-
     "insurance",
-
     "registration",
-
     "delivery_video",
   ];
 
   const progressionCounts = progressionStages.map((stage) => ({
     stage,
-
     count: progressions.filter(
       (item) =>
         normalizeStatus(item?.status) === "active" &&
@@ -950,147 +821,112 @@ export default function Dashboard() {
   }));
 
   /* =======================================================
-
-     STAFF
-
-  \======================================================= */
+     STAFF PERFORMANCE (FROM AUTHORITATIVE SALES REPORT)
+  ======================================================= */
 
   const staffPerformance = useMemo(() => {
-    const map = new Map();
+    const reportRows = Array.isArray(salesReport?.by_salesperson)
+      ? salesReport.by_salesperson
+      : [];
 
+    if (reportRows.length > 0) {
+      return reportRows
+        .map((row, index) => ({
+          id: String(row.salesperson_id || `sp-${index}`),
+          name: row.salesperson_name || "Unassigned",
+          sales: numberValue(row.count),
+          value: numberValue(row.total_value),
+        }))
+        .sort((a, b) => (b.sales !== a.sales ? b.sales - a.sales : b.value - a.value))
+        .slice(0, 5);
+    }
+
+    // Fallback from progressions if report hasn't loaded
+    const map = new Map();
     progressions
       .filter(
-        (progression) => normalizeStatus(progression?.status) === "completed",
+        (p) =>
+          normalizeStatus(p?.status) === "completed" &&
+          matchesSelectedPeriod(p?.completed_at || p?.updated_at || p?.created_at),
       )
-      .forEach((progression) => {
-        const staffId = progression?.seller_staff_id;
-
-        if (!staffId) return;
-
-        const key = String(staffId);
-
+      .forEach((p) => {
+        const key = String(p?.seller_staff_id || p?.seller_name || "unassigned");
         if (!map.has(key)) {
           map.set(key, {
             id: key,
-            name: progression?.seller_name || "Unknown Staff",
+            name: p?.seller_name || "Unassigned",
             sales: 0,
             value: 0,
           });
         }
-
         const row = map.get(key);
-
         row.sales += 1;
-        row.value += Number(progression?.selling_price || 0);
+        row.value += numberValue(p?.selling_price);
       });
 
-    staff.forEach((member) => {
-      const id = getStaffId(member);
-
-      if (!id) return;
-
-      const key = String(id);
-
-      if (map.has(key)) {
-        map.get(key).name = getStaffName(member);
-      }
-    });
-
     return [...map.values()]
-      .sort((a, b) => {
-        if (b.sales !== a.sales) {
-          return b.sales - a.sales;
-        }
-
-        return b.value - a.value;
-      })
+      .sort((a, b) => (b.sales !== a.sales ? b.sales - a.sales : b.value - a.value))
       .slice(0, 5);
-  }, [progressions, staff]);
+  }, [salesReport, progressions, selectedMonth]);
 
   const maxStaffSales = Math.max(
     ...staffPerformance.map((item) => item.sales),
-
     1,
   );
 
   const completedSales = useMemo(() => {
     return progressions
       .filter(
-        (progression) => normalizeStatus(progression?.status) === "completed",
+        (p) =>
+          normalizeStatus(p?.status) === "completed" &&
+          matchesSelectedPeriod(p?.completed_at || p?.updated_at || p?.created_at),
       )
       .sort((a, b) => {
         const dateA = new Date(
           a?.completed_at || a?.updated_at || a?.created_at || 0,
         ).getTime();
-
         const dateB = new Date(
           b?.completed_at || b?.updated_at || b?.created_at || 0,
         ).getTime();
-
         return dateB - dateA;
       });
-  }, [progressions]);
+  }, [progressions, selectedMonth]);
 
   /* =======================================================
-
      BUSINESS METRICS
-
-  \======================================================= */
+  ======================================================= */
 
   const businessMetrics = [
     {
       label: "Sales",
-
-      value: currentMonthSalesValue,
-
-      count: currentMonthSales.length,
-
+      value: periodSalesValue,
+      count: periodSalesCount,
       icon: TrendingUp,
-
       bg: "bg-blue-50",
-
       text: "text-blue-600",
     },
-
     {
       label: "Open Deals",
-
-      value: currentMonthDealsValue,
-
-      count: currentMonthDeals.length,
-
+      value: periodDealsValue,
+      count: periodDeals.length,
       icon: Package,
-
       bg: "bg-amber-50",
-
       text: "text-amber-600",
     },
-
     {
       label: "Receipts",
-
-      value: currentMonthReceiptValue,
-
-      count: currentMonthReceipts.length,
-
+      value: periodReceiptValue,
+      count: periodReceiptCount,
       icon: Receipt,
-
       bg: "bg-emerald-50",
-
       text: "text-emerald-600",
     },
-
     {
       label: "EMI",
-
-      value: currentMonthEmiValue,
-
-      count: currentMonthEmi.length,
-
+      value: periodEmiValue,
+      count: periodEmi.length,
       icon: WalletCards,
-
       bg: "bg-violet-50",
-
       text: "text-violet-600",
     },
   ];
@@ -1098,21 +934,17 @@ export default function Dashboard() {
   const businessMax = Math.max(...businessMetrics.map((item) => item.value), 1);
 
   /* =======================================================
-
      LOADING
-
-  \======================================================= */
+  ======================================================= */
 
   if (loading) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[#f5f6f8]">
         <div className="text-center">
           <div className="mx-auto h-10 w-10 animate-spin rounded-full border-[3px] border-slate-200 border-t-slate-900" />
-
           <p className="mt-4 text-sm font-bold text-slate-700">
             Preparing Prime Rides
           </p>
-
           <p className="mt-1 text-xs text-slate-400">
             Loading your dealership command center...
           </p>
@@ -1122,26 +954,21 @@ export default function Dashboard() {
   }
 
   /* =======================================================
-
      PAGE
-
-  \======================================================= */
+  ======================================================= */
 
   return (
     <main className="min-h-screen bg-[#f5f6f8]">
       <div className="mx-auto max-w-[1680px] px-4 py-5 sm:px-6 lg:px-8 lg:py-7">
         {/* =================================================
-
-            HEADER
-
-        \================================================= */}
+            HEADER + PERIOD SELECTOR
+        ================================================= */}
 
         <header className="mb-7 flex flex-col justify-between gap-5 lg:flex-row lg:items-end">
           <div>
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-slate-200 bg-white px-3 py-1.5 shadow-sm">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-70" />
-
                 <span className="relative h-2 w-2 rounded-full bg-emerald-500" />
               </span>
 
@@ -1161,29 +988,47 @@ export default function Dashboard() {
           </div>
 
           <div className="flex items-center gap-3">
-            <div className="rounded-2xl border border-slate-200 bg-white px-4 py-3 shadow-sm">
-              <p className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                Current Period
-              </p>
+            <div className="relative rounded-2xl border border-slate-200 bg-white px-4 py-2.5 shadow-sm transition hover:border-slate-300">
+              <div className="flex items-center gap-1.5">
+                <Calendar className="h-3 w-3 text-amber-500" />
+                <label
+                  htmlFor="dashboard-period-select"
+                  className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400"
+                >
+                  Reporting Period
+                </label>
+                {periodLoading && (
+                  <span className="ml-1 inline-block h-2.5 w-2.5 animate-spin rounded-full border border-slate-300 border-t-slate-900" />
+                )}
+              </div>
 
-              <p className="mt-1 text-sm font-black text-slate-800">
-                {currentMonthName}
-              </p>
+              <div className="relative mt-0.5 flex items-center">
+                <select
+                  id="dashboard-period-select"
+                  value={selectedMonth}
+                  onChange={(event) => setSelectedMonth(event.target.value)}
+                  className="w-full cursor-pointer appearance-none bg-transparent pr-7 text-sm font-black text-slate-900 outline-none"
+                >
+                  {monthOptions.map((option) => (
+                    <option key={option.key} value={option.key}>
+                      {option.label}
+                    </option>
+                  ))}
+                </select>
+                <ChevronDown className="pointer-events-none absolute right-0 h-4 w-4 text-slate-400" />
+              </div>
             </div>
           </div>
         </header>
 
         {/* =================================================
-
             ERROR
-
-        \================================================= */}
+        ================================================= */}
 
         {errors.length > 0 && (
           <div className="mb-6 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
             <div className="flex items-center gap-3">
               <Clock3 className="h-4 w-4 shrink-0 text-amber-600" />
-
               <p className="text-xs font-medium text-amber-800">
                 Some dashboard data could not be loaded: {errors.join(", ")}.
               </p>
@@ -1192,47 +1037,40 @@ export default function Dashboard() {
         )}
 
         {/* =================================================
-
             KPI STRIP
+        ================================================= */}
 
-        \================================================= */}
-
-        <section className="grid grid-cols-2 gap-3 md:grid-cols-4 xl:grid-cols-5">
+        <section className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           <KPICard
             label="Total Vehicles"
             value={formatNumber(inventoryStats.total)}
             icon={Car}
             accent="cyan"
           />
-
           <KPICard
             label="Available"
             value={formatNumber(inventoryStats.available)}
             icon={CheckCircle2}
             accent="emerald"
           />
-
           <KPICard
             label="Reserved"
             value={formatNumber(inventoryStats.reserved)}
             icon={Package}
             accent="amber"
           />
-
           <KPICard
             label="Booked"
             value={formatNumber(inventoryStats.booked)}
             icon={Receipt}
             accent="blue"
           />
-
           <KPICard
             label="Sold"
             value={formatNumber(inventoryStats.sold)}
             icon={ShieldCheck}
             accent="rose"
           />
-
           <KPICard
             label="Upcoming"
             value={formatNumber(inventoryStats.upcoming)}
@@ -1242,8 +1080,8 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-          INVENTORY COMMAND CENTER
-      ================================================= */}
+            INVENTORY COMMAND CENTER
+        ================================================= */}
 
         <section className="mt-5 overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-sm">
           <div className="border-b border-slate-100 px-6 py-6 sm:px-8">
@@ -1272,7 +1110,6 @@ export default function Dashboard() {
 
           <div className="p-6 sm:p-8">
             <div className="grid gap-6 lg:grid-cols-[360px_1fr] lg:items-center">
-              {/* INVENTORY CIRCLE */}
               <div className="rounded-[24px] bg-[#090d14] p-6 sm:p-8">
                 <div className="flex flex-col items-center">
                   <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
@@ -1304,7 +1141,6 @@ export default function Dashboard() {
                 </div>
               </div>
 
-              {/* INVENTORY COUNTS */}
               <div>
                 <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
                   {[
@@ -1359,9 +1195,7 @@ export default function Dashboard() {
                         <div
                           className={`flex h-9 w-9 items-center justify-center rounded-xl ${item.bg}`}
                         >
-                          <span
-                            className={`h-2.5 w-2.5 rounded-full ${item.dot}`}
-                          />
+                          <span className={`h-2.5 w-2.5 rounded-full ${item.dot}`} />
                         </div>
                         <ChevronRight className="h-4 w-4 text-slate-200 transition group-hover:translate-x-0.5 group-hover:text-slate-400" />
                       </div>
@@ -1404,17 +1238,14 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-
-            TODAY'S PULSE
-
-        \================================================= */}
+            PERIOD PULSE
+        ================================================= */}
 
         <section className="mt-5 grid grid-cols-2 gap-3 md:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
               Active Progressions
             </p>
-
             <p className="mt-2 text-2xl font-black text-slate-950">
               {
                 progressions.filter(
@@ -1422,7 +1253,6 @@ export default function Dashboard() {
                 ).length
               }
             </p>
-
             <p className="mt-1 text-[10px] text-slate-400">
               Vehicles in workflow
             </p>
@@ -1430,52 +1260,44 @@ export default function Dashboard() {
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Current Month Sales
+              Sales · {selectedMonthLabel}
             </p>
-
             <p className="mt-2 text-2xl font-black text-slate-950">
-              {formatAED(currentMonthSalesValue)}
+              {formatAED(periodSalesValue)}
             </p>
-
             <p className="mt-1 text-[10px] text-slate-400">
-              {currentMonthSales.length} completed sales
+              {periodSalesCount} completed sale{periodSalesCount === 1 ? "" : "s"}
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Open Deals
+              Open Deals · {selectedMonthLabel}
             </p>
-
             <p className="mt-2 text-2xl font-black text-slate-950">
-              {formatNumber(currentMonthDeals.length)}
+              {formatNumber(periodDeals.length)}
             </p>
-
             <p className="mt-1 text-[10px] text-slate-400">
-              {formatAED(currentMonthDealsValue)} pipeline
+              {formatAED(periodDealsValue)} pipeline
             </p>
           </div>
 
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
             <p className="text-[9px] font-black uppercase tracking-[0.16em] text-slate-400">
-              Customer Receipts
+              Customer Receipts · {selectedMonthLabel}
             </p>
-
             <p className="mt-2 text-2xl font-black text-slate-950">
-              {formatAED(currentMonthReceiptValue)}
+              {formatAED(periodReceiptValue)}
             </p>
-
             <p className="mt-1 text-[10px] text-slate-400">
-              {currentMonthReceipts.length} receipts
+              {periodReceiptCount} receipt{periodReceiptCount === 1 ? "" : "s"}
             </p>
           </div>
         </section>
 
         {/* =================================================
-
             PROGRESSION
-
-        \================================================= */}
+        ================================================= */}
 
         <section className="mt-8">
           <SectionHeading
@@ -1491,26 +1313,21 @@ export default function Dashboard() {
               <div className="min-w-[850px]">
                 <div className="relative">
                   <div className="absolute left-[4%] right-[4%] top-5 h-px bg-slate-200" />
-
                   <div className="relative grid grid-cols-7 gap-3">
                     {progressionCounts.map((item) => (
                       <div key={item.stage} className="relative text-center">
                         <div className="mx-auto flex h-10 w-10 items-center justify-center rounded-full border-4 border-white bg-slate-100 shadow-sm">
                           <span
-                            className={`h-2.5 w-2.5 rounded-full ${
-                              item.count > 0 ? "bg-slate-900" : "bg-slate-300"
-                            }`}
+                            className={`h-2.5 w-2.5 rounded-full ${item.count > 0 ? "bg-slate-900" : "bg-slate-300"
+                              }`}
                           />
                         </div>
-
                         <p className="mt-4 truncate text-[9px] font-black uppercase tracking-wider text-slate-400">
                           {statusLabel(item.stage)}
                         </p>
-
                         <p className="mt-1 text-2xl font-black text-slate-950">
                           {item.count}
                         </p>
-
                         <p className="mt-1 text-[9px] text-slate-400">
                           {item.count === 1 ? "vehicle" : "vehicles"}
                         </p>
@@ -1527,7 +1344,6 @@ export default function Dashboard() {
                   <p className="text-xs font-black text-slate-700">
                     Active Vehicles
                   </p>
-
                   <p className="mt-0.5 text-[10px] text-slate-400">
                     Latest ongoing progressions
                   </p>
@@ -1554,13 +1370,12 @@ export default function Dashboard() {
               ) : (
                 <div className="grid gap-2 px-5 pb-5 sm:grid-cols-2 sm:px-7 sm:pb-7 lg:grid-cols-5">
                   {ongoingProgressions.map((item) => (
-                    <div
+                    <Link
                       key={
                         item?.id ||
-                        `${getProgressionVehicle(item)}-${getProgressionDate(
-                          item,
-                        )}`
+                        `${getProgressionVehicle(item)}-${getProgressionDate(item)}`
                       }
+                      to={item?.id ? `/progression/${item.id}` : "/progression"}
                       className="rounded-2xl border border-slate-200 bg-white p-4 transition hover:border-slate-300 hover:shadow-md"
                     >
                       <div className="flex items-start justify-between gap-2">
@@ -1568,12 +1383,10 @@ export default function Dashboard() {
                           <p className="truncate text-xs font-black text-slate-900">
                             {getProgressionVehicle(item)}
                           </p>
-
                           <p className="mt-1 truncate text-[10px] text-slate-400">
                             {getProgressionCustomer(item)}
                           </p>
                         </div>
-
                         <ChevronRight className="h-3.5 w-3.5 shrink-0 text-slate-300" />
                       </div>
 
@@ -1587,12 +1400,11 @@ export default function Dashboard() {
                         <span className="text-[9px] font-medium text-slate-400">
                           {getProgressionPayment(item)}
                         </span>
-
                         <span className="text-[9px] text-slate-400">
                           {formatDate(getProgressionDate(item))}
                         </span>
                       </div>
-                    </div>
+                    </Link>
                   ))}
                 </div>
               )}
@@ -1600,15 +1412,18 @@ export default function Dashboard() {
           </div>
         </section>
 
+        {/* =================================================
+            SALES RECORDS (FILTERED BY SELECTED PERIOD)
+        ================================================= */}
+
         <section className="mt-8 rounded-3xl border border-slate-200 bg-white shadow-sm">
           <div className="flex items-center justify-between border-b border-slate-100 px-5 py-4">
             <div>
               <h2 className="text-sm font-black text-slate-900">
-                Sales Records
+                Sales Records · {selectedMonthLabel}
               </h2>
-
               <p className="mt-1 text-xs text-slate-400">
-                Recently completed vehicle sales
+                Completed vehicle sales for the selected period
               </p>
             </div>
 
@@ -1637,7 +1452,7 @@ export default function Dashboard() {
                 {completedSales.slice(0, 5).map((sale) => (
                   <tr
                     key={sale.id}
-                    className="border-b border-slate-50 last:border-0"
+                    className="border-b border-slate-50 last:border-0 hover:bg-slate-50/60"
                   >
                     <td className="px-5 py-4 text-xs font-medium text-slate-500">
                       {formatDate(
@@ -1646,10 +1461,12 @@ export default function Dashboard() {
                     </td>
 
                     <td className="px-5 py-4">
-                      <p className="text-xs font-black text-slate-800">
+                      <Link
+                        to={`/progression/${sale.id}`}
+                        className="text-xs font-black text-slate-800 hover:text-amber-600"
+                      >
                         {sale.vehicle_stock_id || "—"}
-                      </p>
-
+                      </Link>
                       <p className="mt-0.5 text-[11px] text-slate-400">
                         {[sale.vehicle_make, sale.vehicle_model]
                           .filter(Boolean)
@@ -1670,11 +1487,7 @@ export default function Dashboard() {
                     </td>
 
                     <td className="px-5 py-4 text-right text-xs font-black text-slate-900">
-                      AED{" "}
-                      {Number(sale.selling_price || 0).toLocaleString("en-AE", {
-                        minimumFractionDigits: 2,
-                        maximumFractionDigits: 2,
-                      })}
+                      {formatAED(sale.selling_price || 0)}
                     </td>
                   </tr>
                 ))}
@@ -1685,7 +1498,7 @@ export default function Dashboard() {
                       colSpan={6}
                       className="px-5 py-10 text-center text-xs text-slate-400"
                     >
-                      No completed sales yet.
+                      No completed sales for {selectedMonthLabel}.
                     </td>
                   </tr>
                 )}
@@ -1695,10 +1508,8 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-
             LATEST AVAILABLE VEHICLES
-
-        \================================================= */}
+        ================================================= */}
 
         <section className="mt-8">
           <SectionHeading
@@ -1719,13 +1530,9 @@ export default function Dashboard() {
             <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4 lg:gap-5">
               {latestVehicles.map((vehicle) => {
                 const image = getVehicleImage(vehicle);
-
                 const name = getVehicleName(vehicle);
-
                 const variant = getVehicleVariant(vehicle);
-
                 const vin = getVehicleVin(vehicle);
-
                 const mileage = getVehicleMileage(vehicle);
 
                 return (
@@ -1789,8 +1596,8 @@ export default function Dashboard() {
                           Mileage{" "}
                           <span className="font-medium text-slate-500">
                             {mileage !== null &&
-                            mileage !== undefined &&
-                            mileage !== ""
+                              mileage !== undefined &&
+                              mileage !== ""
                               ? `${formatNumber(mileage)} km`
                               : "-"}
                           </span>
@@ -1808,7 +1615,6 @@ export default function Dashboard() {
 
                         <div className="mt-2 hidden items-center justify-between text-[9px] font-bold text-slate-400 lg:flex">
                           <span>View vehicle</span>
-
                           <ArrowRight className="h-3 w-3 transition group-hover:translate-x-1 group-hover:text-slate-900" />
                         </div>
                       </div>
@@ -1821,30 +1627,25 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-
             MONTHLY BUSINESS PERFORMANCE
-
-        \================================================= */}
+        ================================================= */}
 
         <section className="mt-8">
           <SectionHeading
             eyebrow="Performance"
-            title="Monthly Business Performance"
-            description={`Current business activity for ${currentMonthName}.`}
+            title="Business Performance"
+            description={`Business activity for ${selectedMonthLabel}.`}
           />
 
           <div className="grid gap-4 xl:grid-cols-[1fr_310px]">
-            {/* GRAPH */}
-
             <div className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
               <div className="flex items-start justify-between">
                 <div>
                   <p className="text-xs font-black text-slate-700">
                     Business Activity
                   </p>
-
                   <p className="mt-1 text-[10px] text-slate-400">
-                    Current month comparison
+                    {selectedMonthLabel} comparison
                   </p>
                 </div>
 
@@ -1852,13 +1653,12 @@ export default function Dashboard() {
                   <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                     Total Activity
                   </p>
-
                   <p className="mt-0.5 text-sm font-black text-slate-900">
                     {formatAED(
-                      currentMonthSalesValue +
-                        currentMonthDealsValue +
-                        currentMonthReceiptValue +
-                        currentMonthEmiValue,
+                      periodSalesValue +
+                      periodDealsValue +
+                      periodReceiptValue +
+                      periodEmiValue,
                     )}
                   </p>
                 </div>
@@ -1867,14 +1667,12 @@ export default function Dashboard() {
               <div className="mt-8 flex h-72 items-end gap-3 sm:gap-6">
                 {businessMetrics.map((item) => {
                   const Icon = item.icon;
-
                   const height =
                     businessMax > 0
                       ? Math.max(
-                          item.value > 0 ? 5 : 1,
-
-                          (item.value / businessMax) * 100,
-                        )
+                        item.value > 0 ? 5 : 1,
+                        (item.value / businessMax) * 100,
+                      )
                       : 0;
 
                   return (
@@ -1886,7 +1684,6 @@ export default function Dashboard() {
                         <p className="truncate text-[10px] font-black text-slate-800 sm:text-xs">
                           {formatAED(item.value)}
                         </p>
-
                         <p className="mt-0.5 text-[9px] text-slate-400">
                           {item.count} records
                         </p>
@@ -1895,9 +1692,7 @@ export default function Dashboard() {
                       <div className="flex h-48 w-full max-w-24 items-end rounded-2xl bg-slate-50 p-1">
                         <div
                           className="relative w-full overflow-hidden rounded-xl bg-slate-900 transition-all duration-700"
-                          style={{
-                            height: `${height}%`,
-                          }}
+                          style={{ height: `${height}%` }}
                         >
                           <div className="absolute inset-x-0 top-0 h-1/2 bg-gradient-to-b from-white/10 to-transparent" />
                         </div>
@@ -1905,7 +1700,6 @@ export default function Dashboard() {
 
                       <div className="mt-3 flex items-center gap-1.5">
                         <Icon className="h-3 w-3 text-slate-400" />
-
                         <span className="truncate text-[9px] font-bold text-slate-500 sm:text-[10px]">
                           {item.label}
                         </span>
@@ -1916,11 +1710,10 @@ export default function Dashboard() {
               </div>
             </div>
 
-            {/* SIDE METRICS */}
-
             <div className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-6">
-              <p className="text-xs font-black text-slate-700">Current Month</p>
-
+              <p className="text-xs font-black text-slate-700">
+                {selectedMonthLabel}
+              </p>
               <p className="mt-1 text-[10px] text-slate-400">
                 Key business indicators
               </p>
@@ -1946,7 +1739,6 @@ export default function Dashboard() {
                             <p className="text-[10px] font-bold text-slate-600">
                               {item.label}
                             </p>
-
                             <p className="text-xs font-black text-slate-900">
                               {formatAED(item.value)}
                             </p>
@@ -1970,18 +1762,13 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-
             FINANCIAL + STAFF
-
-        \================================================= */}
+        ================================================= */}
 
         <section
-          className={`mt-8 grid gap-5 ${
-            isMaster ? "xl:grid-cols-[1.15fr_0.85fr]" : "xl:grid-cols-1"
-          }`}
+          className={`mt-8 grid gap-5 ${isMaster ? "xl:grid-cols-[1.15fr_0.85fr]" : "xl:grid-cols-1"
+            }`}
         >
-          {/* FINANCIAL */}
-
           {isMaster && (
             <div className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
               <SectionHeading
@@ -1995,22 +1782,16 @@ export default function Dashboard() {
                   <div className="relative h-60 w-60">
                     <div
                       className="absolute inset-0 rounded-full"
-                      style={{
-                        background: financialGradient,
-                      }}
+                      style={{ background: financialGradient }}
                     />
-
                     <div className="absolute inset-[8px] rounded-full bg-white" />
-
                     <div className="absolute inset-[48px] flex flex-col items-center justify-center rounded-full bg-slate-50">
                       <span className="text-[9px] font-bold uppercase tracking-[0.15em] text-slate-400">
                         Total
                       </span>
-
                       <span className="mt-1 text-xl font-black tracking-tight text-slate-900">
                         {formatAED(financialTotal)}
                       </span>
-
                       <span className="mt-1 text-[9px] text-slate-400">
                         financial activity
                       </span>
@@ -2035,12 +1816,10 @@ export default function Dashboard() {
                             <span
                               className={`h-2.5 w-2.5 rounded-full ${segment.dot}`}
                             />
-
                             <span className="text-xs font-bold text-slate-600">
                               {segment.label}
                             </span>
                           </div>
-
                           <span className="text-sm font-black text-slate-900">
                             {formatAED(segment.value)}
                           </span>
@@ -2049,17 +1828,12 @@ export default function Dashboard() {
                         <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-slate-100">
                           <div
                             className={`h-full rounded-full ${segment.dot}`}
-                            style={{
-                              width: `${percentage}%`,
-                            }}
+                            style={{ width: `${percentage}%` }}
                           />
                         </div>
 
                         <div className="mt-1.5 flex justify-between">
-                          <span className="text-[9px] text-slate-400">
-                            Share
-                          </span>
-
+                          <span className="text-[9px] text-slate-400">Share</span>
                           <span className="text-[9px] font-bold text-slate-500">
                             {percentage}%
                           </span>
@@ -2072,14 +1846,13 @@ export default function Dashboard() {
             </div>
           )}
 
-          {/* STAFF */}
-
+          {/* STAFF LEADERBOARD */}
           <div className="rounded-[24px] border border-slate-200 bg-white p-5 shadow-sm sm:p-7">
             <SectionHeading
               eyebrow="Team"
               title="Top Performers"
-              description="Sales performance leaderboard."
-              href="/staff"
+              description={`Sales performance leaderboard · ${selectedMonthLabel}`}
+              href={isMasterOrAdmin ? "/staff" : undefined}
               action="View Staff"
             />
 
@@ -2087,7 +1860,7 @@ export default function Dashboard() {
               <EmptyState
                 icon={Users}
                 title="No sales data"
-                description="Staff performance will appear once sales are recorded."
+                description={`No completed sales recorded for ${selectedMonthLabel}.`}
               />
             ) : (
               <div className="space-y-4">
@@ -2098,11 +1871,10 @@ export default function Dashboard() {
                   >
                     <div className="flex items-center gap-3">
                       <div
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
-                          index === 0
+                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${index === 0
                             ? "bg-slate-900 text-white"
                             : "bg-slate-100 text-slate-500"
-                        }`}
+                          }`}
                       >
                         {String(index + 1).padStart(2, "0")}
                       </div>
@@ -2116,17 +1888,13 @@ export default function Dashboard() {
                           <p className="truncate text-xs font-black text-slate-800">
                             {member.name}
                           </p>
-
                           <p className="text-xs font-black text-slate-900">
-                            {member.sales} sales
+                            {member.sales} {member.sales === 1 ? "sale" : "sales"}
                           </p>
                         </div>
 
                         <div className="mt-2">
-                          <ProgressBar
-                            value={member.sales}
-                            max={maxStaffSales}
-                          />
+                          <ProgressBar value={member.sales} max={maxStaffSales} />
                         </div>
                       </div>
                     </div>
@@ -2135,7 +1903,6 @@ export default function Dashboard() {
                       <span className="text-[9px] text-slate-400">
                         Sales value
                       </span>
-
                       <span className="text-xs font-black text-slate-700">
                         {formatAED(member.value)}
                       </span>
@@ -2148,10 +1915,8 @@ export default function Dashboard() {
         </section>
 
         {/* =================================================
-
             FOOTER QUICK STATS
-
-        \================================================= */}
+        ================================================= */}
 
         <section className="mt-5 grid grid-cols-2 gap-3 pb-8 sm:grid-cols-4">
           <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -2159,12 +1924,10 @@ export default function Dashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-50 text-emerald-600">
                 <CheckCircle2 className="h-4 w-4" />
               </div>
-
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                   Available
                 </p>
-
                 <p className="mt-0.5 text-lg font-black text-slate-900">
                   {formatNumber(inventoryStats.available)}
                 </p>
@@ -2177,14 +1940,12 @@ export default function Dashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-blue-50 text-blue-600">
                 <TrendingUp className="h-4 w-4" />
               </div>
-
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
-                  Monthly Sales
+                  Period Sales
                 </p>
-
                 <p className="mt-0.5 text-lg font-black text-slate-900">
-                  {formatAED(currentMonthSalesValue)}
+                  {formatAED(periodSalesValue)}
                 </p>
               </div>
             </div>
@@ -2195,14 +1956,12 @@ export default function Dashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-amber-50 text-amber-600">
                 <Package className="h-4 w-4" />
               </div>
-
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                   Open Deals
                 </p>
-
                 <p className="mt-0.5 text-lg font-black text-slate-900">
-                  {formatNumber(currentMonthDeals.length)}
+                  {formatNumber(periodDeals.length)}
                 </p>
               </div>
             </div>
@@ -2213,14 +1972,12 @@ export default function Dashboard() {
               <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-violet-50 text-violet-600">
                 <WalletCards className="h-4 w-4" />
               </div>
-
               <div>
                 <p className="text-[9px] font-bold uppercase tracking-wider text-slate-400">
                   EMI Activity
                 </p>
-
                 <p className="mt-0.5 text-lg font-black text-slate-900">
-                  {formatAED(currentMonthEmiValue)}
+                  {formatAED(periodEmiValue)}
                 </p>
               </div>
             </div>

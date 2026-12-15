@@ -67,6 +67,8 @@ class InsuranceSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
             "updated_at",
+            "source_type",
+            "customer"
         ]
 
         read_only_fields = [
@@ -92,6 +94,8 @@ class InsuranceSerializer(serializers.ModelSerializer):
             "created_by",
             "created_at",
             "updated_at",
+            "source_type",
+            "customer"
         ]
 
     def get_days_remaining(self, obj):
@@ -110,3 +114,27 @@ class InsuranceSerializer(serializers.ModelSerializer):
         return get_policy_expiry_info(
             insurance=obj,
         )["expiry_status"]
+        
+        
+class StandaloneInsuranceCreateSerializer(serializers.Serializer):
+    customer_name = serializers.CharField(max_length=255)
+    customer_mobile = serializers.CharField(max_length=30)
+    customer_email = serializers.EmailField(required=False, allow_blank=True, default="")
+
+    vehicle_make = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    vehicle_model = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    vehicle_year = serializers.IntegerField(required=False, allow_null=True)
+    vehicle_colour = serializers.CharField(max_length=50, required=False, allow_blank=True, default="")
+    vehicle_chassis_number = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    vehicle_engine_number = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    vehicle_mileage = serializers.IntegerField(required=False, allow_null=True)
+
+    payment_method = serializers.CharField(max_length=30, required=False, allow_blank=True, default="External")
+    application_status = serializers.ChoiceField(
+        choices=Insurance.ApplicationStatus.choices,
+        required=False,
+        default=Insurance.ApplicationStatus.APPLIED,
+    )
+    policy_number = serializers.CharField(max_length=100, required=False, allow_blank=True, default="")
+    expiry_date = serializers.DateField(required=False, allow_null=True)
+    remark = serializers.CharField(required=False, allow_blank=True, default="")

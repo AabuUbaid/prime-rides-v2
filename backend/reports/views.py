@@ -1,5 +1,9 @@
 from datetime import date
 
+from django.http import HttpResponse
+from accounts.permissions import IsMaster
+from .excel_export import generate_master_report_excel
+
 from rest_framework.exceptions import ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -179,3 +183,36 @@ class OperationalPerformanceReportView(
         )
 
         return Response(data)
+    
+class MasterExcelReportView(ReportBaseView):
+    permission_classes = [IsMaster]
+
+    def get(self, request):
+        params = self.get_report_parameters(request)
+        start_dt, end_dt = ReportService.datetime_range(
+            params["date_from"],
+            params["date_to"],
+        )
+
+        buffer = generate_master_report_excel(
+            date_from=params["date_from"],
+            date_to=params["date_to"],
+            start_dt=start_dt,
+            end_dt=end_dt,
+            branch_id=params.get("branch_id"),
+        )
+
+        filename = (
+            f"Prime_Rides_Master_Report_"
+            f"{params['date_from']}_to_{params['date_to']}.xlsx"
+        )
+
+        response = HttpResponse(
+            buffer.getvalue(),
+            content_type=(
+                "application/vnd.openxmlformats-officedocument"
+                ".spreadsheetml.sheet"
+            ),
+        )
+        response["Content-Disposition"] = f'attachment; filename="{filename}"'
+        return response

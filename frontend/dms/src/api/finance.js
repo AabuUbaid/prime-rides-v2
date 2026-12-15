@@ -415,6 +415,13 @@ export function saveEmiSheet(payload) {
   });
 }
 
+export function updateEmiSheet(emiId, payload) {
+  return apiClient(`/finance/emi/${emiId}/`, {
+    method: "PATCH",
+    body: JSON.stringify(payload),
+  });
+}
+
 /**
  * Delete a saved EMI estimate.
  *

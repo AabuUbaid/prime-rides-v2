@@ -331,6 +331,18 @@ export default function CustomerDetail() {
 
   const quotes = Array.isArray(customer.quotes) ? customer.quotes : [];
 
+  const purchasedVehicles = Array.isArray(customer.purchased_vehicles)
+    ? customer.purchased_vehicles
+    : [];
+
+  const emiSheets = Array.isArray(customer.emi_sheets)
+    ? customer.emi_sheets
+    : [];
+
+  const insurances = Array.isArray(customer.insurances)
+    ? customer.insurances
+    : [];
+
   return (
     <div className="min-h-screen bg-[#f5f6fa] px-4 py-6 sm:px-6 lg:px-8">
       <div className="mx-auto w-full max-w-6xl">
@@ -738,6 +750,329 @@ export default function CustomerDetail() {
                         </td>
                       </tr>
                     ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+          {/* Purchased Vehicles */}
+          <section className="rounded-2xl border border-emerald-200 bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="border-b border-emerald-100 bg-emerald-50/60 px-5 py-4">
+              <h2 className="font-semibold text-slate-900">
+                Purchased Vehicles
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {purchasedVehicles.length} vehicle
+                {purchasedVehicles.length === 1 ? "" : "s"} sold to this
+                customer
+              </p>
+            </div>
+
+            {purchasedVehicles.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-slate-500">
+                No vehicles purchased by this customer yet.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Vehicle
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Payment
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Selling Price
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Sold By / Date
+                      </th>
+                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {purchasedVehicles.map((sale) => {
+                      const vehicleLabel = [
+                        sale.vehicle_year,
+                        sale.vehicle_make,
+                        sale.vehicle_model,
+                      ]
+                        .filter(Boolean)
+                        .join(" ");
+
+                      return (
+                        <tr key={sale.quote_id} className="hover:bg-slate-50">
+                          <td className="px-5 py-4">
+                            <div className="font-medium text-slate-900">
+                              {vehicleLabel || "-"}
+                            </div>
+                            <div className="mt-0.5 text-xs text-slate-500">
+                              {sale.vehicle_stock_id || "-"}
+                              {sale.vehicle_chassis_number
+                                ? ` · ${sale.vehicle_chassis_number}`
+                                : ""}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div>{sale.payment_method || "-"}</div>
+                            {sale.bank_name && (
+                              <div className="text-xs text-slate-500">
+                                {sale.bank_name}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 font-mono text-sm font-semibold text-slate-900">
+                            {formatCurrency(sale.selling_price)}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div>{sale.salesperson_name || "-"}</div>
+                            <div className="text-xs text-slate-500">
+                              {formatDate(sale.sold_at)}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-right">
+                            <div className="flex flex-wrap justify-end gap-2">
+                              {sale.car_id && (
+                                <Link
+                                  to={`/stock/${sale.car_id}`}
+                                  className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  View Car
+                                </Link>
+                              )}
+                              {sale.quote_id && (
+                                <Link
+                                  to={`/deals/${sale.quote_id}`}
+                                  className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                                >
+                                  {sale.quote_number || "Quote"}
+                                </Link>
+                              )}
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* EMI History */}
+          <section className="rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="border-b border-slate-200 px-5 py-4">
+              <h2 className="font-semibold text-slate-900">EMI Sheets</h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {emiSheets.length} EMI sheet{emiSheets.length === 1 ? "" : "s"}
+              </p>
+            </div>
+
+            {emiSheets.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-slate-500">
+                No EMI sheets associated with this customer.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        EMI #
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Vehicle
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Bank
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Finance / Monthly EMI
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Status
+                      </th>
+                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {emiSheets.map((emi) => {
+                      const vehicleLabel = [
+                        emi.vehicle_year,
+                        emi.vehicle_make,
+                        emi.vehicle_model,
+                      ]
+                        .filter(Boolean)
+                        .join(" ");
+
+                      return (
+                        <tr key={emi.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-4">
+                            <div className="font-medium text-slate-900">
+                              {emi.emi_number || `EMI #${emi.id}`}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {formatDate(emi.created_at)}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div>{vehicleLabel || "-"}</div>
+                            {emi.vehicle_stock_id && (
+                              <div className="text-xs text-slate-500">
+                                {emi.vehicle_stock_id}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            {emi.bank_name || "-"}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div className="font-mono font-medium text-slate-900">
+                              {formatCurrency(emi.finance_amount)}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {formatCurrency(emi.monthly_emi)} / mo
+                              {emi.tenure_years
+                                ? ` · ${emi.tenure_years} yrs`
+                                : ""}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            {getStatusLabel(emi.status)}
+                          </td>
+
+                          <td className="px-5 py-4 text-right">
+                            <Link
+                              to={`/finance/emi/${emi.id}`}
+                              className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              View EMI
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {/* Insurance History */}
+          <section className="rounded-2xl border border-[#e5e7eb] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <div className="border-b border-slate-200 px-5 py-4">
+              <h2 className="font-semibold text-slate-900">
+                Insurance Records
+              </h2>
+              <p className="mt-1 text-xs text-slate-500">
+                {insurances.length} insurance record
+                {insurances.length === 1 ? "" : "s"}
+              </p>
+            </div>
+
+            {insurances.length === 0 ? (
+              <div className="px-5 py-10 text-center text-sm text-slate-500">
+                No insurance records associated with this customer.
+              </div>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="min-w-full divide-y divide-slate-200">
+                  <thead className="bg-slate-50">
+                    <tr>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Source
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Vehicle
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Status
+                      </th>
+                      <th className="px-5 py-3 text-left text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Policy / Expiry
+                      </th>
+                      <th className="px-5 py-3 text-right text-xs font-semibold uppercase tracking-wide text-slate-500">
+                        Action
+                      </th>
+                    </tr>
+                  </thead>
+
+                  <tbody className="divide-y divide-slate-100">
+                    {insurances.map((ins) => {
+                      const vehicleLabel = [
+                        ins.vehicle_year,
+                        ins.vehicle_make,
+                        ins.vehicle_model,
+                      ]
+                        .filter(Boolean)
+                        .join(" ");
+
+                      const isExternal = ins.source_type === "external";
+
+                      return (
+                        <tr key={ins.id} className="hover:bg-slate-50">
+                          <td className="px-5 py-4">
+                            <span
+                              className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-semibold ${isExternal
+                                  ? "bg-purple-100 text-purple-700"
+                                  : "bg-slate-100 text-slate-700"
+                                }`}
+                            >
+                              {isExternal ? "External" : "Vehicle Purchase"}
+                            </span>
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div className="font-medium text-slate-900">
+                              {vehicleLabel || "-"}
+                            </div>
+                            {ins.vehicle_chassis_number && (
+                              <div className="text-xs text-slate-500">
+                                {ins.vehicle_chassis_number}
+                              </div>
+                            )}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            {getStatusLabel(ins.application_status)}
+                          </td>
+
+                          <td className="px-5 py-4 text-sm text-slate-600">
+                            <div className="font-medium text-slate-900">
+                              {ins.policy_number || "Not approved"}
+                            </div>
+                            <div className="text-xs text-slate-500">
+                              {formatDate(ins.expiry_date)}
+                            </div>
+                          </td>
+
+                          <td className="px-5 py-4 text-right">
+                            <Link
+                              to={`/finance/insurance/${ins.id}`}
+                              className="inline-flex items-center rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50"
+                            >
+                              View Insurance
+                            </Link>
+                          </td>
+                        </tr>
+                      );
+                    })}
                   </tbody>
                 </table>
               </div>
