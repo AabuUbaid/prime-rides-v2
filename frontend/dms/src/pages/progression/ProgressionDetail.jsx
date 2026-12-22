@@ -14,6 +14,8 @@ import {
 } from "../../api/progression";
 import { getProformas } from "../../api/proforma";
 import { getDeliveryNotes } from "../../api/deliveryNotes";
+import { getQuote } from "../../api/quotes";
+
 import { useAuth } from "../../context/AuthContext";
 
 import { getApiErrorMessage } from "../../utils/errorMessage";
@@ -45,6 +47,51 @@ const DISPLAY_LABELS = {
   delivery_video: "Delivery Video",
   completed: "Completed",
 };
+
+function isFinanceProgression(progression) {
+  const source = String(
+    progression?.source_type || progression?.payment_method || "",
+  )
+    .trim()
+    .toLowerCase();
+
+  return source === "finance";
+}
+
+async function resolveLoanApproved(progression) {
+  if (!isFinanceProgression(progression)) {
+    return false;
+  }
+
+  if (typeof progression?.loan_approved === "boolean") {
+    return progression.loan_approved;
+  }
+
+  const loanStatus = String(
+    progression?.bank_loan_status ||
+    progression?.loan_status ||
+    progression?.bank_loan?.status ||
+    "",
+  )
+    .trim()
+    .toLowerCase();
+
+  if (loanStatus) {
+    return loanStatus === "approved";
+  }
+
+  if (!progression?.quote) {
+    return false;
+  }
+
+  try {
+    const response = await getQuote(progression.quote);
+    const quoteData = response?.data ?? response;
+    return Boolean(quoteData?.loan_approved);
+  } catch {
+    return false;
+  }
+}
 
 function getResponseData(response) {
   const body = response ?? {};
@@ -151,6 +198,7 @@ export default function ProgressionDetail() {
   const [advancing, setAdvancing] = useState(false);
 
   const [checkedStages, setCheckedStages] = useState({});
+  const [loanApproved, setLoanApproved] = useState(false);
 
   const [insuranceLoading, setInsuranceLoading] = useState(false);
   const [showInsuranceModal, setShowInsuranceModal] = useState(false);
@@ -190,7 +238,9 @@ export default function ProgressionDetail() {
   async function load() {
     try {
       const d = (await getProgression(id))?.data;
+      const approved = await resolveLoanApproved(d);
 
+      setLoanApproved(approved);
       setP(d);
 
       setForm({
@@ -285,6 +335,9 @@ export default function ProgressionDetail() {
         throw new Error("Progression response is missing.");
       }
 
+      const approved = await resolveLoanApproved(updated);
+
+      setLoanApproved(approved);
       setP(updated);
 
       setForm({
@@ -341,9 +394,11 @@ export default function ProgressionDetail() {
       return;
     }
 
+    const stageLabel = getStageLabel("evaluation");
+
     if (!p?.registration_emirate) {
       toast.error(
-        "Select the Registration Emirate before completing Evaluation.",
+        `Select the Registration Emirate before completing ${stageLabel}.`,
       );
       return;
     }
@@ -351,7 +406,7 @@ export default function ProgressionDetail() {
     const updated = await advanceStage();
 
     if (updated) {
-      toast.success("Evaluation completed.");
+      toast.success(`${stageLabel} completed.`);
     }
   }
 
@@ -892,6 +947,21 @@ export default function ProgressionDetail() {
     }
   }
 
+  const isFinance = isFinanceProgression(p);
+
+  function getStageLabel(stage) {
+    if (
+      stage === "evaluation" &&
+      isFinance &&
+      !loanApproved &&
+      p?.current_stage === "evaluation"
+    ) {
+      return "Applied";
+    }
+
+    return DISPLAY_LABELS[stage] || stage;
+  }
+
   const backendStageLabel = useMemo(() => {
     if (!p?.current_stage) {
       return "-";
@@ -904,8 +974,12 @@ export default function ProgressionDetail() {
       return "Passing";
     }
 
+    if (p.current_stage === "evaluation" && isFinance && !loanApproved) {
+      return "Applied";
+    }
+
     return DISPLAY_LABELS[p.current_stage] || p.current_stage;
-  }, [p]);
+  }, [p, isFinance, loanApproved]);
 
   const activeDisplayStage = useMemo(() => {
     if (!p?.current_stage) {
@@ -992,10 +1066,10 @@ export default function ProgressionDetail() {
             <small className="text-xs text-slate-500">Status</small>
             <div
               className={`mt-1 font-medium ${p.status === "active"
-                  ? "text-emerald-700"
-                  : p.status === "completed"
-                    ? "text-blue-700"
-                    : "text-slate-600"
+                ? "text-emerald-700"
+                : p.status === "completed"
+                  ? "text-blue-700"
+                  : "text-slate-600"
                 }`}
             >
               {p.status || "-"}
@@ -1027,75 +1101,75 @@ export default function ProgressionDetail() {
           </div>
 
           <ol className="relative mt-6 grid grid-cols-1 lg:grid-cols-6">
-              {DISPLAY_STAGES.map((stage, index) => {
-                const checked = Boolean(checkedStages[stage]);
+            {DISPLAY_STAGES.map((stage, index) => {
+              const checked = Boolean(checkedStages[stage]);
 
-                const isCurrent = activeDisplayStage === stage;
+              const isCurrent = activeDisplayStage === stage;
 
-                const isLoading =
-                  stage === "insurance"
-                    ? insuranceLoading
-                    : stage === "registration"
-                      ? registrationDocumentsLoading
-                      : advancing;
+              const isLoading =
+                stage === "insurance"
+                  ? insuranceLoading
+                  : stage === "registration"
+                    ? registrationDocumentsLoading
+                    : advancing;
 
-                const canAct =
-                  !isLoading &&
-                  !(p.status !== "active" && stage !== "completed");
+              const canAct =
+                !isLoading &&
+                !(p.status !== "active" && stage !== "completed");
 
-                return (
-                  <li key={stage} className="relative min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => canAct && handleStageClick(stage)}
-                      disabled={!canAct}
-                      aria-current={isCurrent ? "step" : undefined}
-                      className={`group relative z-10 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition lg:flex-col lg:items-center lg:gap-3 lg:px-3 lg:text-center ${!canAct
-                          ? "cursor-not-allowed opacity-50"
-                          : isLoading
-                            ? "cursor-wait opacity-60"
-                            : "cursor-pointer hover:bg-slate-50"
+              return (
+                <li key={stage} className="relative min-w-0">
+                  <button
+                    type="button"
+                    onClick={() => canAct && handleStageClick(stage)}
+                    disabled={!canAct}
+                    aria-current={isCurrent ? "step" : undefined}
+                    className={`group relative z-10 flex w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition lg:flex-col lg:items-center lg:gap-3 lg:px-3 lg:text-center ${!canAct
+                      ? "cursor-not-allowed opacity-50"
+                      : isLoading
+                        ? "cursor-wait opacity-60"
+                        : "cursor-pointer hover:bg-slate-50"
+                      }`}
+                  >
+                    <span
+                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition ${checked
+                        ? `border-amber-500 bg-amber-500 text-slate-950 ${isCurrent ? "ring-4 ring-blue-100" : ""}`
+                        : isCurrent
+                          ? "border-blue-500 bg-blue-50 text-blue-600 ring-4 ring-blue-100"
+                          : "border-slate-300 bg-white text-slate-400 group-hover:border-slate-400"
                         }`}
                     >
-                      <span
-                        className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full border-2 transition ${checked
-                            ? `border-amber-500 bg-amber-500 text-slate-950 ${isCurrent ? "ring-4 ring-blue-100" : ""}`
-                            : isCurrent
-                              ? "border-blue-500 bg-blue-50 text-blue-600 ring-4 ring-blue-100"
-                              : "border-slate-300 bg-white text-slate-400 group-hover:border-slate-400"
-                          }`}
-                      >
-                        {checked ? (
-                          <span className="text-sm font-bold">✓</span>
-                        ) : isCurrent ? (
-                          <span className="h-3 w-3 rounded-full bg-blue-600" />
-                        ) : (
-                          <span className="h-3 w-3 rounded-sm border border-slate-300" />
-                        )}
-                      </span>
+                      {checked ? (
+                        <span className="text-sm font-bold">✓</span>
+                      ) : isCurrent ? (
+                        <span className="h-3 w-3 rounded-full bg-blue-600" />
+                      ) : (
+                        <span className="h-3 w-3 rounded-sm border border-slate-300" />
+                      )}
+                    </span>
 
-                      <span
-                        className={`min-w-0 text-sm font-semibold ${isCurrent
-                            ? "text-blue-800"
-                            : checked
-                              ? "text-slate-900"
-                              : "text-slate-500"
-                          }`}
-                      >
-                        {DISPLAY_LABELS[stage]}
-                      </span>
-                    </button>
+                    <span
+                      className={`min-w-0 text-sm font-semibold ${isCurrent
+                        ? "text-blue-800"
+                        : checked
+                          ? "text-slate-900"
+                          : "text-slate-500"
+                        }`}
+                    >
+                      {getStageLabel(stage)}
+                    </span>
+                  </button>
 
-                    {index < DISPLAY_STAGES.length - 1 && (
-                      <div
-                        aria-hidden="true"
-                        className={`absolute left-[26px] top-[26px] bottom-[-26px] w-px lg:left-[calc(50%+18px)] lg:right-auto lg:top-[26px] lg:bottom-auto lg:h-px lg:w-[calc(100%-36px)] ${checked ? "bg-amber-400" : "bg-slate-200"
-                          }`}
-                      />
-                    )}
-                  </li>
-                );
-              })}
+                  {index < DISPLAY_STAGES.length - 1 && (
+                    <div
+                      aria-hidden="true"
+                      className={`absolute left-[26px] top-[26px] bottom-[-26px] w-px lg:left-[calc(50%+18px)] lg:right-auto lg:top-[26px] lg:bottom-auto lg:h-px lg:w-[calc(100%-36px)] ${checked ? "bg-amber-400" : "bg-slate-200"
+                        }`}
+                    />
+                  )}
+                </li>
+              );
+            })}
           </ol>
         </section>
 
@@ -1183,8 +1257,8 @@ export default function ProgressionDetail() {
             <div className="space-y-3 px-6 py-6">
               <label
                 className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${passingChecks.dubai
-                    ? "border-emerald-200 bg-emerald-50"
-                    : "border-slate-200 hover:bg-slate-50"
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-slate-200 hover:bg-slate-50"
                   }`}
               >
                 <input
@@ -1210,8 +1284,8 @@ export default function ProgressionDetail() {
 
               <label
                 className={`flex cursor-pointer items-center gap-3 rounded-xl border p-4 transition ${passingChecks.emirate
-                    ? "border-emerald-200 bg-emerald-50"
-                    : "border-slate-200 hover:bg-slate-50"
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-slate-200 hover:bg-slate-50"
                   }`}
               >
                 <input
@@ -1389,8 +1463,8 @@ export default function ProgressionDetail() {
                     <div
                       key={document.key}
                       className={`rounded-xl border p-4 ${document.available
-                          ? "border-emerald-200 bg-emerald-50"
-                          : "border-amber-200 bg-amber-50"
+                        ? "border-emerald-200 bg-emerald-50"
+                        : "border-amber-200 bg-amber-50"
                         }`}
                     >
                       <div className="flex items-start justify-between gap-3">
@@ -1401,8 +1475,8 @@ export default function ProgressionDetail() {
 
                           <div
                             className={`mt-1 text-xs font-medium ${document.available
-                                ? "text-emerald-700"
-                                : "text-amber-700"
+                              ? "text-emerald-700"
+                              : "text-amber-700"
                               }`}
                           >
                             {document.available ? "Available" : "Missing"}
@@ -1411,8 +1485,8 @@ export default function ProgressionDetail() {
 
                         <span
                           className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-sm font-bold ${document.available
-                              ? "bg-emerald-600 text-white"
-                              : "bg-amber-200 text-amber-800"
+                            ? "bg-emerald-600 text-white"
+                            : "bg-amber-200 text-amber-800"
                             }`}
                         >
                           {document.available ? "✓" : "!"}
@@ -1614,8 +1688,8 @@ export default function ProgressionDetail() {
 
                     <div
                       className={`rounded-xl p-4 ${balanceSheet.balance_status === "settled"
-                          ? "bg-emerald-50"
-                          : "bg-amber-50"
+                        ? "bg-emerald-50"
+                        : "bg-amber-50"
                         }`}
                     >
                       <div className="text-xs text-slate-500">
@@ -1624,8 +1698,8 @@ export default function ProgressionDetail() {
 
                       <div
                         className={`mt-1 font-semibold ${balanceSheet.balance_status === "settled"
-                            ? "text-emerald-700"
-                            : "text-amber-700"
+                          ? "text-emerald-700"
+                          : "text-amber-700"
                           }`}
                       >
                         {balanceSheet.balance_status === "settled"
@@ -1724,8 +1798,8 @@ export default function ProgressionDetail() {
             <div className="space-y-4 px-6 py-6">
               <div
                 className={`rounded-xl border p-4 ${proformaRecord
-                    ? "border-emerald-200 bg-emerald-50"
-                    : "border-amber-200 bg-amber-50"
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-amber-200 bg-amber-50"
                   }`}
               >
                 <div className="flex items-center justify-between gap-4">
@@ -1775,8 +1849,8 @@ export default function ProgressionDetail() {
 
               <div
                 className={`rounded-xl border p-4 ${deliveryNoteRecord
-                    ? "border-emerald-200 bg-emerald-50"
-                    : "border-amber-200 bg-amber-50"
+                  ? "border-emerald-200 bg-emerald-50"
+                  : "border-amber-200 bg-amber-50"
                   }`}
               >
                 <div className="flex items-center justify-between gap-4">

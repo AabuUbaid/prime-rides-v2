@@ -503,3 +503,10 @@ class RTADocumentSerializer(serializers.ModelSerializer):
             )
 
         return value
+    
+class RTARecordDateUpdateSerializer(serializers.ModelSerializer):
+    rta_date = serializers.DateField(required=True)
+
+    class Meta:
+        model = RTARecord
+        fields = ["rta_date"]

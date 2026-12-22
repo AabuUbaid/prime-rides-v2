@@ -1,6 +1,7 @@
 from decimal import Decimal
 
 from django.db import transaction
+from django.db.models import Q
 from rest_framework.exceptions import ValidationError
 
 
@@ -306,6 +307,67 @@ def validate_stock_vehicle_for_quote(
             "A Quote can only be created for a vehicle "
             "with Available or Reserved status."
         )
+        
+
+def _other_open_quotes_for_car(*, car, exclude_quote_id=None):
+    car_filter = Q(car=car) | Q(emi_sheet__car=car)
+    if car.stock_id:
+        car_filter |= Q(vehicle_stock_id=car.stock_id)
+
+    qs = Quote.objects.filter(
+        car_filter,
+        status__in=[Quote.Status.QUOTE, Quote.Status.BOOKED],
+    )
+    if exclude_quote_id is not None:
+        qs = qs.exclude(pk=exclude_quote_id)
+    return qs
+
+
+def _sync_car_status_after_cancel(*, car, cancelled_quote):
+    """
+    Only release a car to RESERVED/AVAILABLE if no other open quote
+    still holds a lock on it.
+    """
+    from finance.models import BankLoan
+
+    other_quotes = _other_open_quotes_for_car(
+        car=car,
+        exclude_quote_id=cancelled_quote.id,
+    )
+
+    has_other_hard_lock = (
+        other_quotes.filter(
+            payment_method=Quote.PaymentMethod.CASH,
+            status=Quote.Status.BOOKED,
+        ).exists()
+        or BankLoan.objects.filter(
+            quote__in=other_quotes,
+            status=BankLoan.Status.APPROVED,
+        ).exists()
+    )
+
+    if has_other_hard_lock:
+        return  # Keep BOOKED for the other confirmed deal.
+
+    if other_quotes.exists():
+        if car.status == Car.Status.BOOKED:
+            InventoryService.update_car_status(
+                car=car,
+                new_status=Car.Status.RESERVED,
+            )
+        return
+
+    if car.status == Car.Status.BOOKED:
+        InventoryService.update_car_status(
+            car=car,
+            new_status=Car.Status.RESERVED,
+        )
+
+    if car.status == Car.Status.RESERVED:
+        InventoryService.update_car_status(
+            car=car,
+            new_status=Car.Status.AVAILABLE,
+        )
 
 
 # =========================================================
@@ -496,6 +558,10 @@ def create_quote(
     if source == Quote.Source.STOCK:
         validate_stock_vehicle_for_quote(
             car,
+        )
+    elif source == Quote.Source.SAVED_EMI and emi_sheet is not None:
+        validate_stock_vehicle_for_quote(
+            emi_sheet.car,
         )
     # -----------------------------------------------------
     # Special Price validation
@@ -763,6 +829,11 @@ def update_quote(
                         "before booking this vehicle."
                     )
 
+                if car.status in {Car.Status.BOOKED, Car.Status.SOLD}:
+                    raise ValidationError(
+                        "This vehicle is already booked or sold under another deal."
+                    )
+
                 if car.status != Car.Status.BOOKED:
                     InventoryService.prepare_car_for_booking(
                         car=car,
@@ -792,17 +863,10 @@ def update_quote(
         elif status == Quote.Status.CANCELLED:
 
             if previous_status != Quote.Status.DRAFT:
-                if car.status == Car.Status.BOOKED:
-                    InventoryService.update_car_status(
-                        car=car,
-                        new_status=Car.Status.RESERVED,
-                    )
-
-                if car.status == Car.Status.RESERVED:
-                    InventoryService.update_car_status(
-                        car=car,
-                        new_status=Car.Status.AVAILABLE,
-                    )
+                _sync_car_status_after_cancel(
+                    car=car,
+                    cancelled_quote=quote,
+                )
 
     # -----------------------------------------------------
     # Salesperson
@@ -963,9 +1027,17 @@ def proceed_quote_to_bank_loan(
 
     car = bank_loan.car
 
-    InventoryService.prepare_car_for_booking(
-        car=car,
-    )
+    if car is not None:
+        if car.status in {Car.Status.BOOKED, Car.Status.SOLD}:
+            raise ValidationError(
+                "This vehicle is already booked or sold under another deal."
+            )
+
+        if car.status == Car.Status.AVAILABLE:
+            InventoryService.update_car_status(
+                car=car,
+                new_status=Car.Status.RESERVED,
+            )
 
     from progression.services import sync_progression_for_quote
 

@@ -2141,7 +2141,7 @@ def _resolve_special_price_for_emi(
 
     special_request = (
         SpecialPriceRequest.objects
-        .select_for_update()
+        .select_for_update(of=("self",))
         .select_related("car")
         .filter(
             pk=special_price_request_id,
@@ -2258,7 +2258,6 @@ def _resolve_special_price_for_emi(
 
     return special_request
 
-@transaction.atomic
 @transaction.atomic
 def create_emi_sheet(
     *,
@@ -3044,6 +3043,7 @@ def create_bank_loan_from_quote(
     return bank_loan
 
 
+@transaction.atomic
 def update_bank_loan_status(
     *,
     bank_loan,
@@ -3053,6 +3053,20 @@ def update_bank_loan_status(
         current_status=bank_loan.status,
         new_status=new_status,
     )
+
+    if (
+        new_status == BankLoan.Status.APPROVED
+        and bank_loan.status != BankLoan.Status.APPROVED
+        and bank_loan.car_id is not None
+    ):
+        car = Car.objects.select_for_update().get(pk=bank_loan.car_id)
+
+        if car.status in {Car.Status.BOOKED, Car.Status.SOLD}:
+            raise DjangoValidationError(
+                "Cannot approve this loan because the vehicle is already booked or sold under another deal."
+            )
+
+        InventoryService.prepare_car_for_booking(car=car)
 
     bank_loan.status = new_status
 
