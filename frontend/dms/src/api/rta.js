@@ -25,6 +25,13 @@ export async function createRtaRecord(payload) {
   });
 }
 
+export async function updateRtaDate(id, rtaDate) {
+  return apiClient(`/rta/${id}/rta-date/`, {
+    method: "PATCH",
+    body: JSON.stringify({ rta_date: rtaDate }),
+  });
+}
+
 export async function getRtaDocuments(rtaRecordId) {
   return apiClient(`/rta/${rtaRecordId}/documents/`);
 }

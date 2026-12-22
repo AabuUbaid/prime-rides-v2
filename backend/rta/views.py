@@ -22,6 +22,7 @@ from .serializers import (
     RTARecordSerializer,
     RTADocumentSerializer,
     RTATemplateSerializer,
+    RTARecordDateUpdateSerializer
 )
 from .services import (
     create_rta_record,
@@ -119,6 +120,42 @@ class RTAMasterUpdateView(generics.RetrieveUpdateAPIView):
             return [IsAuthenticated(), IsMaster()]
 
         return [IsAuthenticated(), IsMasterOrAdmin()]
+    
+class RTARecordDateUpdateView(APIView):
+    permission_classes = [
+        IsAuthenticated,
+        IsMasterOrAdmin,
+    ]
+
+    def patch(self, request, pk):
+        rta_record = get_object_or_404(RTARecord, pk=pk)
+
+        if rta_record.status == RTARecord.Status.CANCELLED:
+            return Response(
+                {
+                    "success": False,
+                    "message": "RTA date cannot be edited for a cancelled record.",
+                },
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        serializer = RTARecordDateUpdateSerializer(
+            rta_record,
+            data=request.data,
+        )
+        serializer.is_valid(raise_exception=True)
+
+        rta_record.rta_date = serializer.validated_data["rta_date"]
+        rta_record.save(update_fields=["rta_date", "updated_at"])
+
+        return Response(
+            {
+                "success": True,
+                "message": "RTA date updated successfully.",
+                "data": RTARecordSerializer(rta_record).data,
+            },
+            status=status.HTTP_200_OK,
+        )
 
 class RTATemplateListCreateView(generics.ListCreateAPIView):
     queryset = RTATemplate.objects.select_related(

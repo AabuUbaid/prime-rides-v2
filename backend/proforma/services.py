@@ -45,9 +45,14 @@ def create_proforma(
     insurance = (
         Insurance.objects
         .select_related("quote")
-        .select_for_update()
+        .select_for_update(of=("self",))
         .get(pk=insurance.pk)
     )
+
+    if insurance.quote is None:
+        raise ValidationError(
+            "Proforma can only be created for an Insurance record linked to a Quote."
+        )
 
     if insurance.application_status != Insurance.ApplicationStatus.APPROVED:
         raise ValidationError(

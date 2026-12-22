@@ -7,6 +7,7 @@ import {
   uploadRtaDocument,
   downloadRtaDocument,
   deleteRtaDocument,
+  updateRtaDate
 } from "../../api/rta";
 import { useAuth } from "../../context/AuthContext";
 
@@ -51,6 +52,10 @@ export default function RtaRecordDetail() {
   const [uploadType, setUploadType] = useState("OTHER");
   const [uploading, setUploading] = useState(false);
 
+  const [editingDate, setEditingDate] = useState(false);
+  const [rtaDateInput, setRtaDateInput] = useState("");
+  const [savingDate, setSavingDate] = useState(false);
+
   async function load() {
     try {
       setLoading(true);
@@ -62,6 +67,7 @@ export default function RtaRecordDetail() {
       ]);
 
       setRecord(recordResponse);
+      setRtaDateInput(recordResponse?.rta_date || "");
 
       const documentData = documentsResponse?.data ?? documentsResponse;
 
@@ -77,6 +83,34 @@ export default function RtaRecordDetail() {
     } finally {
       setLoading(false);
       setDocumentsLoading(false);
+    }
+  }
+
+  async function handleSaveRtaDate() {
+    if (!rtaDateInput) {
+      toast.error("Please select an RTA date.");
+      return;
+    }
+
+    try {
+      setSavingDate(true);
+
+      const response = await updateRtaDate(id, rtaDateInput);
+      const updated = response?.data ?? response;
+
+      setRecord((current) => ({
+        ...current,
+        ...(updated && typeof updated === "object"
+          ? updated
+          : { rta_date: rtaDateInput }),
+      }));
+
+      setEditingDate(false);
+      toast.success("RTA date updated successfully.");
+    } catch (e) {
+      toast.error(getApiErrorMessage(e, "Unable to update RTA date."));
+    } finally {
+      setSavingDate(false);
     }
   }
 
@@ -253,7 +287,61 @@ export default function RtaRecordDetail() {
               value={STATUS_LABELS[record.status] || record.status}
             />
 
-            <Field label="RTA Date" value={record.rta_date} />
+            <div>
+              <div className="text-xs text-slate-500">RTA Date</div>
+
+              {editingDate ? (
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <input
+                    type="date"
+                    value={rtaDateInput}
+                    onChange={(event) => setRtaDateInput(event.target.value)}
+                    disabled={savingDate}
+                    className="h-9 rounded-lg border border-slate-200 bg-white px-2.5 text-sm text-slate-800 outline-none focus:border-amber-400 focus:ring-2 focus:ring-amber-400/15"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={handleSaveRtaDate}
+                    disabled={savingDate || !rtaDateInput}
+                    className="inline-flex h-9 items-center rounded-lg bg-amber-500 px-3 text-xs font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
+                  >
+                    {savingDate ? "Saving..." : "Save"}
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setRtaDateInput(record.rta_date || "");
+                      setEditingDate(false);
+                    }}
+                    disabled={savingDate}
+                    className="inline-flex h-9 items-center rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold text-slate-700 transition hover:bg-slate-50 disabled:opacity-50"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              ) : (
+                <div className="mt-1 flex items-center gap-2">
+                  <span className="font-medium text-slate-900">
+                    {record.rta_date || "-"}
+                  </span>
+
+                  {record.status !== "CANCELLED" && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRtaDateInput(record.rta_date || "");
+                        setEditingDate(true);
+                      }}
+                      className="text-xs font-semibold text-amber-600 transition hover:text-amber-700"
+                    >
+                      Edit
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
             <Field label="Quote" value={record.quote} />
           </div>
         </section>

@@ -9,6 +9,7 @@ from .views import (
     RTAGeneratedDocumentView,
     RTATemplateListCreateView,
     RTATemplateDetailView,
+    RTARecordDateUpdateView
 )
 
 
@@ -58,6 +59,12 @@ urlpatterns = [
         "documents/<uuid:pk>/delete/",
         RTADocumentDeleteView.as_view(),
         name="rta-document-delete",
+    ),
+    
+    path(
+        "<int:pk>/rta-date/",
+        RTARecordDateUpdateView.as_view(),
+        name="rta-date-update",
     ),
     
     
