@@ -3259,6 +3259,12 @@ def create_bank_loan_with_new_bank(
         remark="",
     )
 
+    from progression.services import sync_progression_for_quote
+
+    sync_progression_for_quote(
+        quote_id=bank_loan.quote_id,
+    )
+
     return new_bank_loan
 
 @transaction.atomic
