@@ -163,6 +163,8 @@ def sync_progression_for_quote(*, quote_id):
         # ---------------------------------------------
 
         if latest_loan is not None:
+            loan_approved = latest_loan.status == BankLoan.Status.APPROVED
+
             progression_data = {
                 "source_type": Progression.SourceType.FINANCE,
                 "bank_loan": latest_loan,
@@ -171,15 +173,28 @@ def sync_progression_for_quote(*, quote_id):
             }
 
             if progression is None:
+                initial_stage = (
+                    Progression.Stage.EVALUATION
+                    if loan_approved
+                    else Progression.Stage.APPLIED
+                )
                 return Progression.objects.create(
                     quote=quote,
-                    current_stage=Progression.Stage.EVALUATION,
+                    current_stage=initial_stage,
                     created_by=quote.salesperson,
                     **progression_data,
                 )
 
             # Do not overwrite a completed progression.
             if progression.status != Progression.Status.COMPLETED:
+                update_fields = [
+                    "source_type",
+                    "bank_loan",
+                    "cash_deal",
+                    "status",
+                    "updated_at",
+                ]
+
                 for field, value in progression_data.items():
                     setattr(
                         progression,
@@ -187,15 +202,14 @@ def sync_progression_for_quote(*, quote_id):
                         value,
                     )
 
-                progression.save(
-                    update_fields=[
-                        "source_type",
-                        "bank_loan",
-                        "cash_deal",
-                        "status",
-                        "updated_at",
-                    ]
-                )
+                if (
+                    loan_approved
+                    and progression.current_stage == Progression.Stage.APPLIED
+                ):
+                    progression.current_stage = Progression.Stage.EVALUATION
+                    update_fields.append("current_stage")
+
+                progression.save(update_fields=update_fields)
 
             return progression
 
@@ -245,6 +259,14 @@ def sync_progression_for_quote(*, quote_id):
                 )
 
             if progression.status != Progression.Status.COMPLETED:
+                update_fields = [
+                    "source_type",
+                    "bank_loan",
+                    "cash_deal",
+                    "status",
+                    "updated_at",
+                ]
+
                 for field, value in progression_data.items():
                     setattr(
                         progression,
@@ -252,15 +274,11 @@ def sync_progression_for_quote(*, quote_id):
                         value,
                     )
 
-                progression.save(
-                    update_fields=[
-                        "source_type",
-                        "bank_loan",
-                        "cash_deal",
-                        "status",
-                        "updated_at",
-                    ]
-                )
+                if progression.current_stage == Progression.Stage.ADVANCE_RECEIVED:
+                    progression.current_stage = Progression.Stage.EVALUATION
+                    update_fields.append("current_stage")
+
+                progression.save(update_fields=update_fields)
 
             return progression
 
@@ -511,7 +529,73 @@ def advance_progression_stage(
     #   Evaluation → Dubai Passing
     # -------------------------------------------------
 
-    if current_stage == Progression.Stage.EVALUATION:
+    # -------------------------------------------------
+    # APPLIED (Finance initial stage)
+    # -------------------------------------------------
+
+    if current_stage == Progression.Stage.APPLIED:
+        if progression.source_type != Progression.SourceType.FINANCE:
+            raise ValidationError(
+                "Applied stage is only valid for Finance Progressions."
+            )
+
+        if (
+            progression.bank_loan is None
+            or progression.bank_loan.status != BankLoan.Status.APPROVED
+        ):
+            raise ValidationError(
+                "Bank loan must be approved before moving to Evaluation."
+            )
+
+        progression.current_stage = Progression.Stage.EVALUATION
+
+    # -------------------------------------------------
+    # ADVANCE RECEIVED (Cash initial stage)
+    # -------------------------------------------------
+
+    elif current_stage == Progression.Stage.ADVANCE_RECEIVED:
+        if progression.source_type != Progression.SourceType.CASH:
+            raise ValidationError(
+                "Advance Received stage is only valid for Cash Progressions."
+            )
+
+        if progression.cash_deal is None:
+            raise ValidationError(
+                "Cash Deal source is required before Evaluation."
+            )
+
+        cash_ready = (
+            progression.cash_deal.balance_amount <= Decimal("0.00")
+            or progression.cash_deal.status == CashDeal.Status.READY_FOR_DELIVERY
+        )
+        advance_ok = _cash_advance_received(
+            quote=progression.quote,
+            cash_deal=progression.cash_deal,
+        )
+
+        if not (advance_ok or cash_ready):
+            raise ValidationError(
+                "Advance payment must be received before moving to Evaluation."
+            )
+
+        progression.current_stage = Progression.Stage.EVALUATION
+
+    # -------------------------------------------------
+    # EVALUATION
+    # -------------------------------------------------
+
+    elif current_stage == Progression.Stage.EVALUATION:
+        if (
+            progression.source_type == Progression.SourceType.FINANCE
+            and (
+                progression.bank_loan is None
+                or progression.bank_loan.status != BankLoan.Status.APPROVED
+            )
+        ):
+            raise ValidationError(
+                "Bank loan must be approved before Evaluation can be completed."
+            )
+
         if not progression.registration_emirate:
             raise ValidationError(
                 "Registration emirate must be selected "

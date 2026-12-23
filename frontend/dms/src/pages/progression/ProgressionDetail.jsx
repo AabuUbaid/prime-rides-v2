@@ -14,7 +14,6 @@ import {
 } from "../../api/progression";
 import { getProformas } from "../../api/proforma";
 import { getDeliveryNotes } from "../../api/deliveryNotes";
-import { getQuote } from "../../api/quotes";
 
 import { useAuth } from "../../context/AuthContext";
 
@@ -30,7 +29,7 @@ const EMIRATES = [
   "Umm Al Quwain",
 ];
 
-const DISPLAY_STAGES = [
+const COMMON_DISPLAY_STAGES = [
   "evaluation",
   "passing",
   "insurance",
@@ -40,6 +39,8 @@ const DISPLAY_STAGES = [
 ];
 
 const DISPLAY_LABELS = {
+  applied: "Applied",
+  advance_received: "Advance Received",
   evaluation: "Evaluation",
   passing: "Passing",
   insurance: "Insurance",
@@ -58,39 +59,12 @@ function isFinanceProgression(progression) {
   return source === "finance";
 }
 
-async function resolveLoanApproved(progression) {
-  if (!isFinanceProgression(progression)) {
-    return false;
-  }
+function getFirstStage(progression) {
+  return isFinanceProgression(progression) ? "applied" : "advance_received";
+}
 
-  if (typeof progression?.loan_approved === "boolean") {
-    return progression.loan_approved;
-  }
-
-  const loanStatus = String(
-    progression?.bank_loan_status ||
-    progression?.loan_status ||
-    progression?.bank_loan?.status ||
-    "",
-  )
-    .trim()
-    .toLowerCase();
-
-  if (loanStatus) {
-    return loanStatus === "approved";
-  }
-
-  if (!progression?.quote) {
-    return false;
-  }
-
-  try {
-    const response = await getQuote(progression.quote);
-    const quoteData = response?.data ?? response;
-    return Boolean(quoteData?.loan_approved);
-  } catch {
-    return false;
-  }
+function getDisplayStages(progression) {
+  return [getFirstStage(progression), ...COMMON_DISPLAY_STAGES];
 }
 
 function getResponseData(response) {
@@ -129,28 +103,44 @@ function getResponseData(response) {
  * Therefore this function converts the backend current_stage
  * into the visible completed checklist.
  */
-function getBackendCompletedStages(currentStage, insuranceApproved = false) {
+
+
+function getBackendCompletedStages(
+  currentStage,
+  insuranceApproved = false,
+  firstStage = "applied",
+) {
   switch (currentStage) {
+    case "evaluation":
+      return {
+        [firstStage]: true,
+      };
+
     case "passing":
     case "dubai_passing":
       return {
+        [firstStage]: true,
         evaluation: true,
       };
 
     case "registration_passing":
       return {
+        [firstStage]: true,
         evaluation: true,
         passing: true,
       };
 
     case "insurance":
       return {
+        [firstStage]: true,
         evaluation: true,
         passing: true,
         ...(insuranceApproved ? { insurance: true } : {}),
       };
+
     case "registration":
       return {
+        [firstStage]: true,
         evaluation: true,
         passing: true,
         insurance: true,
@@ -158,6 +148,7 @@ function getBackendCompletedStages(currentStage, insuranceApproved = false) {
 
     case "delivery_video":
       return {
+        [firstStage]: true,
         evaluation: true,
         passing: true,
         insurance: true,
@@ -166,6 +157,7 @@ function getBackendCompletedStages(currentStage, insuranceApproved = false) {
 
     case "completed":
       return {
+        [firstStage]: true,
         evaluation: true,
         passing: true,
         insurance: true,
@@ -174,7 +166,8 @@ function getBackendCompletedStages(currentStage, insuranceApproved = false) {
         completed: true,
       };
 
-    case "evaluation":
+    case "applied":
+    case "advance_received":
     default:
       return {};
   }
@@ -198,7 +191,6 @@ export default function ProgressionDetail() {
   const [advancing, setAdvancing] = useState(false);
 
   const [checkedStages, setCheckedStages] = useState({});
-  const [loanApproved, setLoanApproved] = useState(false);
 
   const [insuranceLoading, setInsuranceLoading] = useState(false);
   const [showInsuranceModal, setShowInsuranceModal] = useState(false);
@@ -238,9 +230,6 @@ export default function ProgressionDetail() {
   async function load() {
     try {
       const d = (await getProgression(id))?.data;
-      const approved = await resolveLoanApproved(d);
-
-      setLoanApproved(approved);
       setP(d);
 
       setForm({
@@ -277,7 +266,11 @@ export default function ProgressionDetail() {
       }
 
       setCheckedStages(
-        getBackendCompletedStages(d?.current_stage, insuranceApproved),
+        getBackendCompletedStages(
+          d?.current_stage,
+          insuranceApproved,
+          getFirstStage(d),
+        ),
       );
     } catch (e) {
       toast.error(getApiErrorMessage(e, "Unable to load Progression."));
@@ -307,6 +300,7 @@ export default function ProgressionDetail() {
         getBackendCompletedStages(
           updated?.current_stage,
           insuranceStatus === "approved" || insuranceStatus === "completed",
+          getFirstStage(updated),
         ),
       );
 
@@ -335,9 +329,6 @@ export default function ProgressionDetail() {
         throw new Error("Progression response is missing.");
       }
 
-      const approved = await resolveLoanApproved(updated);
-
-      setLoanApproved(approved);
       setP(updated);
 
       setForm({
@@ -374,7 +365,11 @@ export default function ProgressionDetail() {
       }
 
       setCheckedStages(
-        getBackendCompletedStages(updated?.current_stage, insuranceApproved),
+        getBackendCompletedStages(
+          updated?.current_stage,
+          insuranceApproved,
+          getFirstStage(updated),
+        ),
       );
 
       return updated;
@@ -394,11 +389,9 @@ export default function ProgressionDetail() {
       return;
     }
 
-    const stageLabel = getStageLabel("evaluation");
-
     if (!p?.registration_emirate) {
       toast.error(
-        `Select the Registration Emirate before completing ${stageLabel}.`,
+        "Select the Registration Emirate before completing Evaluation.",
       );
       return;
     }
@@ -406,7 +399,7 @@ export default function ProgressionDetail() {
     const updated = await advanceStage();
 
     if (updated) {
-      toast.success(`${stageLabel} completed.`);
+      toast.success("Evaluation completed.");
     }
   }
 
@@ -884,6 +877,35 @@ export default function ProgressionDetail() {
      * which action is currently valid.
      */
 
+    if (stage === "applied") {
+      if (p?.current_stage !== "applied") {
+        return;
+      }
+
+      if (String(p?.bank_loan_status || "").toLowerCase() !== "approved") {
+        toast.error("Bank loan must be approved before moving to Evaluation.");
+        return;
+      }
+
+      const updated = await advanceStage();
+      if (updated) {
+        toast.success("Loan approved. Progression moved to Evaluation.");
+      }
+      return;
+    }
+
+    if (stage === "advance_received") {
+      if (p?.current_stage !== "advance_received") {
+        return;
+      }
+
+      const updated = await advanceStage();
+      if (updated) {
+        toast.success("Advance confirmed. Progression moved to Evaluation.");
+      }
+      return;
+    }
+
     if (stage === "evaluation") {
       await handleEvaluation();
       return;
@@ -947,16 +969,14 @@ export default function ProgressionDetail() {
     }
   }
 
-  const isFinance = isFinanceProgression(p);
+  const displayStages = useMemo(() => getDisplayStages(p), [p]);
 
   function getStageLabel(stage) {
     if (
-      stage === "evaluation" &&
-      isFinance &&
-      !loanApproved &&
-      p?.current_stage === "evaluation"
+      stage === "applied" &&
+      String(p?.bank_loan_status || "").toLowerCase() === "approved"
     ) {
-      return "Applied";
+      return "Approved";
     }
 
     return DISPLAY_LABELS[stage] || stage;
@@ -974,12 +994,8 @@ export default function ProgressionDetail() {
       return "Passing";
     }
 
-    if (p.current_stage === "evaluation" && isFinance && !loanApproved) {
-      return "Applied";
-    }
-
     return DISPLAY_LABELS[p.current_stage] || p.current_stage;
-  }, [p, isFinance, loanApproved]);
+  }, [p]);
 
   const activeDisplayStage = useMemo(() => {
     if (!p?.current_stage) {
@@ -1100,8 +1116,8 @@ export default function ProgressionDetail() {
             </div>
           </div>
 
-          <ol className="relative mt-6 grid grid-cols-1 lg:grid-cols-6">
-            {DISPLAY_STAGES.map((stage, index) => {
+          <ol className="relative mt-6 grid grid-cols-1 lg:grid-cols-7">
+            {displayStages.map((stage, index) => {
               const checked = Boolean(checkedStages[stage]);
 
               const isCurrent = activeDisplayStage === stage;
@@ -1160,7 +1176,7 @@ export default function ProgressionDetail() {
                     </span>
                   </button>
 
-                  {index < DISPLAY_STAGES.length - 1 && (
+                  {index < displayStages.length - 1 && (
                     <div
                       aria-hidden="true"
                       className={`absolute left-[26px] top-[26px] bottom-[-26px] w-px lg:left-[calc(50%+18px)] lg:right-auto lg:top-[26px] lg:bottom-auto lg:h-px lg:w-[calc(100%-36px)] ${checked ? "bg-amber-400" : "bg-slate-200"

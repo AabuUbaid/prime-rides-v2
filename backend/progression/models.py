@@ -16,6 +16,8 @@ class Progression(models.Model):
         COMPLETED = "completed", "Completed"
 
     class Stage(models.TextChoices):
+        APPLIED = "applied", "Applied"
+        ADVANCE_RECEIVED = "advance_received", "Advance Received"
         EVALUATION = "evaluation", "Evaluation"
         PASSING = "passing", "Passing"
         DUBAI_PASSING = "dubai_passing", "Dubai Passing"
