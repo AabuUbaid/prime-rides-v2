@@ -545,6 +545,7 @@ export default function Dashboard() {
   const inventoryStats = useMemo(() => {
     const stats = {
       total: cars.length,
+      currentStock: 0,
       available: 0,
       reserved: 0,
       booked: 0,
@@ -573,11 +574,13 @@ export default function Dashboard() {
       stats.purchaseCost += numberValue(car?.purchase_cost);
     });
 
+    stats.currentStock = Math.max(0, stats.total - stats.sold);
+
     return stats;
   }, [cars]);
 
   const inventoryGradient = useMemo(() => {
-    if (inventoryStats.total <= 0) {
+    if (inventoryStats.currentStock <= 0) {
       return "conic-gradient(#334155 0deg 360deg)";
     }
 
@@ -585,7 +588,6 @@ export default function Dashboard() {
       { value: inventoryStats.available, color: "#10b981" },
       { value: inventoryStats.reserved, color: "#f59e0b" },
       { value: inventoryStats.booked, color: "#3b82f6" },
-      { value: inventoryStats.sold, color: "#ef4444" },
       { value: inventoryStats.inService, color: "#8b5cf6" },
       { value: inventoryStats.inHouse, color: "#06b6d4" },
       { value: inventoryStats.upcoming, color: "#64748b" },
@@ -596,7 +598,7 @@ export default function Dashboard() {
 
     parts.forEach((part) => {
       if (part.value <= 0) return;
-      const degrees = (part.value / inventoryStats.total) * 360;
+      const degrees = (part.value / inventoryStats.currentStock) * 360;
       segments.push(`${part.color} ${current}deg ${current + degrees}deg`);
       current += degrees;
     });
@@ -1113,7 +1115,7 @@ export default function Dashboard() {
               <div className="rounded-[24px] bg-[#090d14] p-6 sm:p-8">
                 <div className="flex flex-col items-center">
                   <p className="text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
-                    Total Inventory
+                    Current Stock
                   </p>
 
                   <div
@@ -1122,20 +1124,20 @@ export default function Dashboard() {
                   >
                     <div className="absolute inset-[18px] flex flex-col items-center justify-center rounded-full bg-[#090d14] shadow-[inset_0_0_30px_rgba(255,255,255,0.03)]">
                       <span className="text-5xl font-black tracking-tight text-white">
-                        {formatNumber(inventoryStats.total)}
+                        {formatNumber(inventoryStats.currentStock)}
                       </span>
                       <span className="mt-1 text-[9px] font-black uppercase tracking-[0.2em] text-slate-500">
-                        Vehicles
+                        {inventoryStats.currentStock === 1 ? "Vehicle" : "Vehicles"}
                       </span>
                     </div>
                   </div>
 
                   <div className="mt-5 text-center">
                     <p className="text-xs font-bold text-white">
-                      Complete dealership inventory
+                      Current dealership stock
                     </p>
                     <p className="mt-1 text-[10px] text-slate-500">
-                      Live vehicle stock distribution
+                      Total vehicles minus sold
                     </p>
                   </div>
                 </div>
@@ -1872,8 +1874,8 @@ export default function Dashboard() {
                     <div className="flex items-center gap-3">
                       <div
                         className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${index === 0
-                            ? "bg-slate-900 text-white"
-                            : "bg-slate-100 text-slate-500"
+                          ? "bg-slate-900 text-white"
+                          : "bg-slate-100 text-slate-500"
                           }`}
                       >
                         {String(index + 1).padStart(2, "0")}

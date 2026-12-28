@@ -158,10 +158,77 @@ function getExpiryClass(status) {
   }
 }
 
+const PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
+
+function parsePaginatedResponse(response, fallbackPage, fallbackPageSize) {
+  const body = response ?? {};
+  const meta = body.pagination ?? body.data?.pagination ?? null;
+
+  const items = Array.isArray(body.data)
+    ? body.data
+    : Array.isArray(body.results)
+      ? body.results
+      : Array.isArray(body.data?.results)
+        ? body.data.results
+        : Array.isArray(body)
+          ? body
+          : [];
+
+  const count = Number(meta?.count ?? body.count ?? items.length);
+  const currentPageSize = Number(
+    meta?.page_size ?? body.page_size ?? fallbackPageSize,
+  );
+  const effectivePageSize =
+    currentPageSize > 0 ? currentPageSize : fallbackPageSize;
+  const totalPages = Math.max(
+    1,
+    Number(meta?.total_pages ?? body.total_pages) ||
+    Math.ceil(count / effectivePageSize),
+  );
+  const currentPage = Math.min(
+    totalPages,
+    Math.max(1, Number(meta?.current_page ?? meta?.page ?? fallbackPage) || 1),
+  );
+
+  const hasNext =
+    meta && "next" in meta
+      ? Boolean(meta.next)
+      : "next" in body
+        ? Boolean(body.next)
+        : currentPage < totalPages;
+
+  const hasPrevious =
+    meta && "previous" in meta
+      ? Boolean(meta.previous)
+      : "previous" in body
+        ? Boolean(body.previous)
+        : currentPage > 1;
+
+  return {
+    items,
+    count,
+    currentPage,
+    pageSize: effectivePageSize,
+    totalPages,
+    hasNext,
+    hasPrevious,
+  };
+}
+
 export default function Insurance() {
   const [insurances, setInsurances] = useState([]);
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [sourceFilter, setSourceFilter] = useState("");
+  const [page, setPage] = useState(1);
+  const [pageSize, setPageSize] = useState(20);
+  const [pagination, setPagination] = useState({
+    count: 0,
+    pageSize: 20,
+    totalPages: 1,
+    hasNext: false,
+    hasPrevious: false,
+  });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [reloadTick, setReloadTick] = useState(0);
@@ -180,6 +247,15 @@ export default function Insurance() {
   const [showSampleCsv, setShowSampleCsv] = useState(false);
 
   useEffect(() => {
+    const timer = window.setTimeout(() => {
+      setDebouncedSearch(search.trim());
+      setPage(1);
+    }, 300);
+
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  useEffect(() => {
     let cancelled = false;
 
     async function loadInsurances() {
@@ -187,24 +263,36 @@ export default function Insurance() {
         setLoading(true);
         setError("");
 
-        const params = {};
-        if (search.trim()) {
-          params.search = search.trim();
+        const params = {
+          page,
+          page_size: pageSize,
+        };
+        if (debouncedSearch) {
+          params.search = debouncedSearch;
         }
         if (sourceFilter) {
           params.source_type = sourceFilter;
         }
 
         const response = await getInsurances(params);
-        const data = response?.data ?? response;
+        const parsed = parsePaginatedResponse(response, page, pageSize);
 
         if (!cancelled) {
-          setInsurances(Array.isArray(data) ? data : []);
+          setInsurances(parsed.items);
+          setPagination({
+            count: parsed.count,
+            pageSize: parsed.pageSize,
+            totalPages: parsed.totalPages,
+            hasNext: parsed.hasNext,
+            hasPrevious: parsed.hasPrevious,
+          });
         }
       } catch (err) {
         if (!cancelled) {
           setInsurances([]);
-          setError(err?.message || "Unable to load Insurance records.");
+          setError(
+            getApiErrorMessage(err, "Unable to load Insurance records."),
+          );
         }
       } finally {
         if (!cancelled) {
@@ -218,11 +306,15 @@ export default function Insurance() {
     return () => {
       cancelled = true;
     };
-  }, [search, sourceFilter, reloadTick]);
+  }, [debouncedSearch, sourceFilter, page, pageSize, reloadTick]);
 
   const handleSearchSubmit = (event) => {
     event.preventDefault();
+    setDebouncedSearch(search.trim());
+    setPage(1);
   };
+
+
 
   const handleFormChange = (event) => {
     const { name, value } = event.target;
@@ -280,6 +372,7 @@ export default function Insurance() {
       );
       setShowAddModal(false);
       setFormData(INITIAL_FORM);
+      setPage(1);
       setReloadTick((t) => t + 1);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Unable to create Insurance."));
@@ -320,6 +413,7 @@ export default function Insurance() {
         response?.message ||
         `Imported ${result?.created_count ?? 0} insurance records.`,
       );
+      setPage(1);
       setReloadTick((t) => t + 1);
     } catch (err) {
       toast.error(getApiErrorMessage(err, "Bulk import failed."));
@@ -371,7 +465,10 @@ export default function Insurance() {
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <select
           value={sourceFilter}
-          onChange={(event) => setSourceFilter(event.target.value)}
+          onChange={(event) => {
+            setSourceFilter(event.target.value);
+            setPage(1);
+          }}
           className="rounded-lg border border-gray-300 bg-white px-3 py-2.5 text-sm text-gray-700 outline-none focus:border-gray-500 sm:w-56"
         >
           <option value="">All Sources</option>
@@ -553,6 +650,72 @@ export default function Insurance() {
                 })}
               </tbody>
             </table>
+          </div>
+        )}
+
+        {!loading && pagination.count > 0 && (
+          <div className="flex flex-col gap-3 border-t border-gray-200 bg-gray-50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <div className="text-xs text-gray-600">
+              Showing{" "}
+              <span className="font-semibold text-gray-900">
+                {(page - 1) * pagination.pageSize + 1}
+              </span>
+              –
+              <span className="font-semibold text-gray-900">
+                {Math.min(page * pagination.pageSize, pagination.count)}
+              </span>{" "}
+              of{" "}
+              <span className="font-semibold text-gray-900">
+                {pagination.count}
+              </span>{" "}
+              records
+            </div>
+
+            <div className="flex flex-wrap items-center gap-3">
+              <label className="flex items-center gap-2 text-xs text-gray-600">
+                <span>Rows</span>
+                <select
+                  value={pageSize}
+                  onChange={(event) => {
+                    setPageSize(Number(event.target.value));
+                    setPage(1);
+                  }}
+                  className="rounded-lg border border-gray-300 bg-white px-2 py-1.5 text-xs text-gray-700 outline-none focus:border-gray-500"
+                >
+                  {PAGE_SIZE_OPTIONS.map((size) => (
+                    <option key={size} value={size}>
+                      {size}
+                    </option>
+                  ))}
+                </select>
+              </label>
+
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  disabled={!pagination.hasPrevious || page <= 1}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Previous
+                </button>
+
+                <span className="text-xs font-medium text-gray-700">
+                  Page {page} of {pagination.totalPages}
+                </span>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setPage((p) => Math.min(pagination.totalPages, p + 1))
+                  }
+                  disabled={!pagination.hasNext || page >= pagination.totalPages}
+                  className="rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 disabled:cursor-not-allowed disabled:opacity-50"
+                >
+                  Next
+                </button>
+              </div>
+            </div>
           </div>
         )}
       </div>

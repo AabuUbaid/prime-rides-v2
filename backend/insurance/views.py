@@ -1,6 +1,7 @@
 
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Q
+from django.db.models import Case, DateField, F, IntegerField, Q, Value, When
+from django.utils import timezone
 
 from rest_framework import status
 from rest_framework.response import Response
@@ -139,10 +140,11 @@ class InsuranceListAPIView(APIView):
                 "bank_loan",
                 "cash_deal",
             )
-            .order_by("-created_at")
+            .prefetch_related("policy_cycles")
         )
 
         quote_id = request.query_params.get("quote_id")
+        source_type = request.query_params.get("source_type", "").strip()
         search = request.query_params.get("search", "").strip()
         application_status = request.query_params.get(
             "application_status"
@@ -151,6 +153,11 @@ class InsuranceListAPIView(APIView):
         if quote_id:
             insurances = insurances.filter(
                 quote_id=quote_id
+            )
+
+        if source_type:
+            insurances = insurances.filter(
+                source_type=source_type
             )
 
         if application_status:
@@ -170,7 +177,33 @@ class InsuranceListAPIView(APIView):
                 | Q(vehicle_colour__icontains=search)
                 | Q(vehicle_chassis_number__icontains=search)
                 | Q(vehicle_engine_number__icontains=search)
-            ).distinct()
+            )
+
+        today = timezone.localdate()
+        insurances = insurances.annotate(
+            expiry_priority=Case(
+                When(expiry_date__gte=today, then=Value(0)),
+                When(expiry_date__lt=today, then=Value(1)),
+                default=Value(2),
+                output_field=IntegerField(),
+            ),
+            upcoming_expiry_date=Case(
+                When(expiry_date__gte=today, then=F("expiry_date")),
+                default=Value(None),
+                output_field=DateField(),
+            ),
+            expired_expiry_date=Case(
+                When(expiry_date__lt=today, then=F("expiry_date")),
+                default=Value(None),
+                output_field=DateField(),
+            ),
+        ).order_by(
+            "expiry_priority",
+            F("upcoming_expiry_date").asc(nulls_last=True),
+            F("expired_expiry_date").desc(nulls_last=True),
+            "-created_at",
+            "-id",
+        )
 
         paginator = StandardResultsSetPagination()
         page = paginator.paginate_queryset(insurances, request, view=self)
